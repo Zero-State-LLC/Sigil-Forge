@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from sigil_forge.proofs.base import ProofProvider
 from sigil_forge.proofs.local_knowledge import LocalCapsuleProvider
 from sigil_forge.proofs.noir_provider import NoirProvider
 from sigil_forge.proofs.none_provider import NoneProvider
 from sigil_forge.proofs.risc0_provider import Risc0Provider
 
-_PROVIDERS = {
+_PROVIDERS: dict[str, type[ProofProvider]] = {
     "none": NoneProvider,
     "local_capsule": LocalCapsuleProvider,
     "noir": NoirProvider,
@@ -17,7 +18,7 @@ _PROVIDERS = {
 }
 
 
-def get_provider(name: str) -> Any:
+def get_provider(name: str) -> ProofProvider:
     key = (name or "none").strip().lower()
     cls = _PROVIDERS.get(key)
     if cls is None:

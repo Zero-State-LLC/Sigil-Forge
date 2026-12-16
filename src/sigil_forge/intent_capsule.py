@@ -58,7 +58,7 @@ def build_capsule(
             prefer_argon2=False,
         )
 
-    capsule = {
+    capsule: dict[str, Any] = {
         "schema_version": "1.0.0",
         "crypto_version": 2,
         "commitment": public_commitment(commitment_record),

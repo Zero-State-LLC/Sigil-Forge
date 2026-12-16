@@ -57,7 +57,7 @@ def _tool(name: str) -> str | None:
     return None
 
 
-def public_inputs_bytes(commitment_hex: str, intent_len: int) -> bytes:
+def public_inputs_bytes(commitment_hex: str | None, intent_len: int | None) -> bytes:
     """The circuit's public inputs as bb reads them: 33 big-endian 32-byte fields.
 
     First the intent length, then one field per commitment byte.

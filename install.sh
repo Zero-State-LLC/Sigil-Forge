@@ -106,7 +106,9 @@ PY
   base="$(basename "$TARGET")"
   # Validation and dry-run do not create destination parents.
   if [[ -d "$parent" ]]; then
-    resolved="$(resolve_path "$parent")/${base}"
+    # Joining a root parent must still yield / or /name for the checks below.
+    resolved="$(resolve_path "$parent")"
+    resolved="${resolved%/}/${base#/}"
   else
     # dry-run or missing parent: still normalize for display/validation
     # realpath resolves the part that exists, so this compares like-for-like

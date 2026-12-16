@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from sigil_forge.artifact_root import build_sigil_root
+from sigil_forge.channels import ChannelStatus, channel_status, merge_channels
 from sigil_forge.commitment import commit_intent, public_commitment
 from sigil_forge.crypto_payload import seal_intent
 from sigil_forge.forge_core import ForgeConfig, compute_forge
@@ -23,6 +24,7 @@ from sigil_forge.phonetic import build_phonetic_artifact
 from sigil_forge.intent_capsule import build_capsule, ciphertext_digest
 from sigil_forge.normalize import normalize_intent
 from sigil_forge.ontology import assert_not_entity_seal_request, default_packet_ontology
+from sigil_forge.packet import SCHEMA_VERSION as SCHEMA_VERSION
 from sigil_forge.packet import build_packet, validate_packet, write_packet_files
 from sigil_forge.paths import (
     default_out_dir,
@@ -51,37 +53,11 @@ def resolve_passphrase(explicit: str | None = None) -> str | None:
         return env
     return None
 
-SCHEMA_VERSION = "1.2"
-
-_CHANNEL_ORDER = (
-    "spare_monogram",
-    "kamea_path",
-    "kamea_square_choice",
-    "bind_runes",
-    "rose_cross_path",
-    "planetary_seal",
-    "intent_digest",
-    "intent_commitment",
-    "optional_ciphertext",
-    "svg_metadata",
-    "path_epsilon",
-    "path_order",
-    "metric_quantize",
-    "png_lsb",
-    "gen_seed",
-    "phonetic_sigil",
-)
-
-
 def _final_proof_path(final_dir: Path, staged: str | None) -> str | None:
     """Where a proof file will live once the run is promoted out of staging."""
     if not staged:
         return None
     return str(final_dir / "proofs" / Path(staged).name)
-
-
-def _ch(cid: str, status: str, detail: str) -> dict[str, str]:
-    return {"id": cid, "status": status, "detail": detail}
 
 
 # Phrase-scan threshold: short normalized intents skip substring scan (stego
@@ -104,22 +80,6 @@ def _assert_svg_privacy(svg: str, *, normalized: str, spare: str) -> None:
         raise RuntimeError("public SVG leaked spare letters")
 
 
-def _merge_channels(
-    craft: list[dict[str, str]],
-    stego: list[dict[str, str]],
-    extras: list[dict[str, str]],
-) -> list[dict[str, str]]:
-    by_id: dict[str, dict[str, str]] = {}
-    for c in craft + stego + extras:
-        by_id[c["id"]] = c
-    ordered = [by_id[i] for i in _CHANNEL_ORDER if i in by_id]
-    # Any unexpected ids after known order
-    for cid, c in by_id.items():
-        if cid not in _CHANNEL_ORDER:
-            ordered.append(c)
-    return ordered
-
-
 def _try_png_lsb(
     svg: str,
     digest_hex: str,
@@ -127,7 +87,7 @@ def _try_png_lsb(
     *,
     monogram_points: list[tuple[float, float]] | None = None,
     kamea_points: list[tuple[float, float]] | None = None,
-) -> tuple[str | None, dict[str, str]]:
+) -> tuple[str | None, ChannelStatus]:
     """Rasterize + LSB embed when possible; else skip with reason.
 
     Prefer stdlib layout raster (filter-0 RGB, always LSB-compatible). Fall
@@ -160,10 +120,10 @@ def _try_png_lsb(
             png_bytes = svg_to_png_bytes(svg)
             source = "svg_backend" if png_bytes else "none"
         except Exception as exc:  # noqa: BLE001
-            return None, _ch("png_lsb", "skipped", f"raster_error: {exc}")
+            return None, channel_status("png_lsb", "skipped", f"raster_error: {exc}")
 
     if not png_bytes:
-        return None, _ch("png_lsb", "skipped", "no_raster_backend")
+        return None, channel_status("png_lsb", "skipped", "no_raster_backend")
 
     # If backend PNG is not filter-0 RGB, re-encode via layout when available
     digest_raw = bytes.fromhex(digest_hex)
@@ -185,12 +145,12 @@ def _try_png_lsb(
                 stego_png = embed_lsb(png_bytes, payload)
                 source = "layout_raster_retry"
             except Exception as exc:  # noqa: BLE001
-                return None, _ch("png_lsb", "skipped", f"embed_failed: {exc}")
+                return None, channel_status("png_lsb", "skipped", f"embed_failed: {exc}")
         else:
-            return None, _ch("png_lsb", "skipped", "embed_failed: incompatible_png")
+            return None, channel_status("png_lsb", "skipped", "embed_failed: incompatible_png")
 
     out_png.write_bytes(stego_png)
-    return str(out_png), _ch(
+    return str(out_png), channel_status(
         "png_lsb",
         "applied",
         f"LSB digest-only {len(payload)} bytes via {source}",
@@ -286,7 +246,7 @@ def run(
         kdf_arg = "auto"
     prefer_for_seal = prefer_argon2 or (kdf_arg in ("auto", "argon2id") if kdf_arg else False)
 
-    craft_channels: list[dict[str, str]] = []
+    craft_channels: list[ChannelStatus] = []
     sealed_blob: dict[str, Any] | None = None
 
     # --- optional ciphertext (local packet only; not embedded in public PNG) ---
@@ -298,7 +258,7 @@ def run(
             kdf=kdf_arg,
         )
         craft_channels.append(
-            _ch(
+            channel_status(
                 "optional_ciphertext",
                 "applied",
                 f"aes-256-gcm kdf={sealed_blob.get('kdf')} "
@@ -319,7 +279,7 @@ def run(
             crypto["argon2"] = sealed_blob["argon2"]
     else:
         craft_channels.append(
-            _ch("optional_ciphertext", "skipped", "no_passphrase")
+            channel_status("optional_ciphertext", "skipped", "no_passphrase")
         )
         crypto = {
             "algorithm": "none",
@@ -328,10 +288,10 @@ def run(
         }
 
     craft_channels.append(
-        _ch("intent_digest", "applied", f"sha256 hex len={len(digest)}")
+        channel_status("intent_digest", "applied", f"sha256 hex len={len(digest)}")
     )
     craft_channels.append(
-        _ch(
+        channel_status(
             "intent_commitment",
             "applied",
             f"scheme={commitment_rec['scheme']} (nonce private)",
@@ -340,7 +300,7 @@ def run(
 
     if layout.monogram_points:
         craft_channels.append(
-            _ch(
+            channel_status(
                 "spare_monogram",
                 "applied",
                 f"letters={len(spare)} points={len(layout.monogram_points)}",
@@ -348,12 +308,12 @@ def run(
         )
     else:
         craft_channels.append(
-            _ch("spare_monogram", "skipped", "no_letters_after_reduction")
+            channel_status("spare_monogram", "skipped", "no_letters_after_reduction")
         )
 
     if layout.kamea_points:
         craft_channels.append(
-            _ch(
+            channel_status(
                 "kamea_path",
                 "applied",
                 f"planet={square_name} points={len(layout.kamea_points)}",
@@ -361,12 +321,12 @@ def run(
         )
     else:
         craft_channels.append(
-            _ch("kamea_path", "skipped", "no_path_points")
+            channel_status("kamea_path", "skipped", "no_path_points")
         )
 
     choice_src = "operator_override" if square else "digest_mod"
     craft_channels.append(
-        _ch(
+        channel_status(
             "kamea_square_choice",
             "applied",
             f"planet={square_name} order={order} via={choice_src}",
@@ -376,7 +336,7 @@ def run(
     # Bind-runes + Rose Cross expansion craft channels
     if layout.bind_polylines and layout.bind_runes:
         craft_channels.append(
-            _ch(
+            channel_status(
                 "bind_runes",
                 "applied",
                 f"runes={len(layout.bind_runes)} strokes={len(layout.bind_polylines)}",
@@ -384,12 +344,12 @@ def run(
         )
     else:
         craft_channels.append(
-            _ch("bind_runes", "skipped", "no_runes_after_mapping")
+            channel_status("bind_runes", "skipped", "no_runes_after_mapping")
         )
 
     if layout.rose_points and len(layout.rose_points) >= 1:
         craft_channels.append(
-            _ch(
+            channel_status(
                 "rose_cross_path",
                 "applied",
                 f"hebrew_petals={len(layout.rose_slots)} points={len(layout.rose_points)}",
@@ -397,12 +357,12 @@ def run(
         )
     else:
         craft_channels.append(
-            _ch("rose_cross_path", "skipped", "no_rose_path_points")
+            channel_status("rose_cross_path", "skipped", "no_rose_path_points")
         )
 
     if planetary_seal and layout.planetary_seal_path:
         craft_channels.append(
-            _ch(
+            channel_status(
                 "planetary_seal",
                 "applied",
                 f"kind={planetary_seal_kind} planet={square_name} "
@@ -411,7 +371,7 @@ def run(
         )
     else:
         craft_channels.append(
-            _ch(
+            channel_status(
                 "planetary_seal",
                 "skipped",
                 "not_requested" if not planetary_seal else "empty_seal",
@@ -461,6 +421,7 @@ def run(
             pass
         raise
 
+    promoted = False
     pending_receipt: dict[str, Any] | None = None
     try:
         svg_path = staging / "glyph.svg"
@@ -497,7 +458,7 @@ def run(
                 )
                 stego_full = embed_lsb(full_png, _pack(bytes.fromhex(digest)))
                 (staging / "glyph.png").write_bytes(stego_full)
-                png_channel = _ch(
+                png_channel = channel_status(
                     "png_lsb",
                     "applied",
                     "LSB digest-only via layout_raster+bind+rose+seal",
@@ -506,7 +467,7 @@ def run(
                 pass
 
         # Optional geometry-locked AI polish prompt (no image API)
-        gen_seed_channel = _ch("gen_seed", "skipped", "no_ai_polish")
+        gen_seed_channel = channel_status("gen_seed", "skipped", "no_ai_polish")
         polish_path_final: str | None = None
         if write_polish:
             import json as _json
@@ -530,7 +491,7 @@ def run(
                 _json.dumps(polish_pkg, indent=2, sort_keys=True) + "\n",
                 encoding="utf-8",
             )
-            gen_seed_channel = _ch(
+            gen_seed_channel = channel_status(
                 "gen_seed",
                 "applied",
                 f"seed={polish_pkg['seed']} polish_prompt.json",
@@ -552,7 +513,7 @@ def run(
             spare_seed_final = str(final_dir / "spare-seed.json")
 
         # Phonetic / mantric carrier (JSON only)
-        phonetic_channel = _ch("phonetic_sigil", "skipped", "not_requested")
+        phonetic_channel = channel_status("phonetic_sigil", "skipped", "not_requested")
         phonetic_final: str | None = None
         if phonetic or spare_mode == "phonetic_mantric":
             import json as _json
@@ -564,7 +525,7 @@ def run(
             ph_path = staging / "phoneme-sequence.json"
             write_private_text(ph_path, _json.dumps(ph, indent=2, sort_keys=True) + "\n")
             phonetic_final = str(final_dir / "phoneme-sequence.json")
-            phonetic_channel = _ch(
+            phonetic_channel = channel_status(
                 "phonetic_sigil",
                 "applied",
                 f"tokens={len(ph.get('phoneme_sequence') or [])}",
@@ -572,7 +533,7 @@ def run(
 
         extras = [png_channel, gen_seed_channel, phonetic_channel]
 
-        channels = _merge_channels(craft_channels, list(stego_channels), extras)
+        channels = merge_channels(craft_channels, stego_channels, extras)
 
         kprov = layout.kamea_provenance or {}
         methods = {
@@ -970,10 +931,10 @@ def run(
                 append_receipt_log(pending_receipt)
             except OSError:
                 pass
-        staging = None  # ownership transferred
+        promoted = True
         return packet
     finally:
-        if staging is not None and staging.exists():
+        if not promoted and staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
             try:
                 os.rmdir(final_dir)  # release the claim; only ever empty here

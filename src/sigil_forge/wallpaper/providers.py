@@ -20,6 +20,7 @@ import os
 import shlex
 import subprocess
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -98,7 +99,8 @@ def run_host_command(
     via ``subprocess.run(..., shell=False)``: shell metacharacters, pipes, and
     redirects are not supported.
     """
-    values = dict(
+    expand = partial(
+        expand_provider_command,
         prompt_path=prompt_path,
         out_path=out_path,
         width=width,
@@ -106,12 +108,9 @@ def run_host_command(
         seed=seed,
         surface=surface,
     )
-    expanded = expand_provider_command(template, **values)
+    expanded = expand(template)
     try:
-        args = [
-            expand_provider_command(arg, **values)
-            for arg in shlex.split(template, posix=True)
-        ]
+        args = [expand(arg) for arg in shlex.split(template, posix=True)]
     except ValueError as exc:
         return False, expanded, f"provider command parse error: {exc}"
     if not args:
@@ -200,16 +199,23 @@ def resolve_background(
     cmd_template = (provider_command or _env_command() or "").strip() or None
     explicit_path = Path(background_path) if background_path else None
 
-    if method == "procedural":
+    def procedural(reason: str | None = None, source: Path | None = None) -> BackgroundResult:
         rgb = procedural_background(
             width, height, seed=seed, complexity=complexity, theme=theme
         )
+        if reason is not None:
+            notes.append(reason)
         return BackgroundResult(
             rgb=rgb,
             background_method="procedural",
-            provider=provider or "procedural",
+            provider="standin" if reason is not None else provider or "procedural",
             model=model,
+            notes=notes,
+            source_path=str(source) if source is not None else None,
         )
+
+    if method == "procedural":
+        return procedural()
 
     if method == "operator_supplied":
         if not explicit_path:
@@ -217,17 +223,7 @@ def resolve_background(
                 raise ValueError(
                     "operator_supplied requires --background PATH (or set require false)"
                 )
-            rgb = procedural_background(
-                width, height, seed=seed, complexity=complexity, theme=theme
-            )
-            notes.append("operator_supplied_missing_path_fallback_procedural")
-            return BackgroundResult(
-                rgb=rgb,
-                background_method="procedural",
-                provider="standin",
-                model=model,
-                notes=notes,
-            )
+            return procedural("operator_supplied_missing_path_fallback_procedural")
         rgb = load_background_image(
             explicit_path, width, height, allow_resize=allow_resize
         )
@@ -236,18 +232,7 @@ def resolve_background(
                 raise ValueError(
                     f"operator background unusable or wrong format: {explicit_path}"
                 )
-            rgb = procedural_background(
-                width, height, seed=seed, complexity=complexity, theme=theme
-            )
-            notes.append("operator_background_unusable_fallback_procedural")
-            return BackgroundResult(
-                rgb=rgb,
-                background_method="procedural",
-                provider="standin",
-                model=model,
-                notes=notes,
-                source_path=str(explicit_path),
-            )
+            return procedural("operator_background_unusable_fallback_procedural", explicit_path)
         return BackgroundResult(
             rgb=rgb,
             background_method="operator_supplied",
@@ -307,20 +292,7 @@ def resolve_background(
                 f"(notes={notes}; provide --background, --provider-command, "
                 "or SIGIL_FORGE_BG_COMMAND)"
             )
-        rgb = procedural_background(
-            width, height, seed=seed, complexity=complexity, theme=theme
-        )
-        notes.append(
-            "ai_generated_procedural_standin_prompt_package_ready_for_host"
-        )
-        return BackgroundResult(
-            rgb=rgb,
-            background_method="procedural",
-            provider="standin",
-            model=model,
-            notes=notes,
-            command_ran=None,
-        )
+        return procedural("ai_generated_procedural_standin_prompt_package_ready_for_host")
 
     raise ValueError(f"unknown background_method {method!r}")
 

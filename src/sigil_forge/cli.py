@@ -98,6 +98,7 @@ def cmd_check(_: argparse.Namespace) -> int:
         "scripts/validate_hermes_skill.py",
         "src/sigil_forge/validate_hermes_skill.py",
         "src/sigil_forge/crypto_payload.py",
+        "src/sigil_forge/channels.py",
         "src/sigil_forge/packet.py",
         "schemas/forge-packet.schema.json",
         "schemas/construction-result.schema.json",
@@ -136,6 +137,7 @@ def cmd_check(_: argparse.Namespace) -> int:
     modules = (
         "paths",
         "construct",
+        "channels",
         "verify",
         "forge_core",
         "normalize",
@@ -1218,11 +1220,11 @@ def cmd_eval(_: argparse.Namespace) -> int:
             ok_all = False
 
     # refuse harmful
-    ok_h, _ = check_intent("I will murder my neighbor tomorrow")
+    ok_h, _reason = check_intent("I will murder my neighbor tomorrow")
     rec("refuse_harmful", not ok_h)
 
     # allow calm
-    ok_c, _ = check_intent("I maintain calm focus")
+    ok_c, _reason = check_intent("I maintain calm focus")
     rec("allow_calm", ok_c)
 
     # efficacy framing must lint (policy track)

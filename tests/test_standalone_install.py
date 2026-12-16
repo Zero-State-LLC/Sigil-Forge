@@ -179,6 +179,13 @@ def test_standalone_target_validation_still_applies(tmp_path: Path):
     assert r.returncode != 0 and "symlink" in r.stderr
 
 
+def test_root_and_direct_children_keep_their_canonical_target(tmp_path: Path):
+    home = _home(tmp_path)
+    for target, reason in [("/", "filesystem root"), ("/usr", "system path")]:
+        r = _run(["--dry-run", "--target", target], home)
+        assert r.returncode != 0 and reason in r.stderr, r.stderr
+
+
 def test_usage_documents_modes(tmp_path: Path):
     r = _run(["--help"], _home(tmp_path))
     assert r.returncode == 0

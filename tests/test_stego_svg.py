@@ -44,6 +44,9 @@ def test_no_spare_letters_or_intent_in_public_svg():
 def test_all_four_channels_reported():
     n, d, svg = _sample_svg()
     out, channels = embed(svg, d, spare_letters="mntclfs")
+    assert [c["id"] for c in channels] == [
+        "svg_metadata", "path_epsilon", "path_order", "metric_quantize"
+    ]
     ids = {c["id"] for c in channels}
     assert ids >= {"svg_metadata", "path_epsilon", "path_order", "metric_quantize"}
     for c in channels:

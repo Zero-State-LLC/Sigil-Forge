@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -87,7 +88,7 @@ def build_packet(
     *,
     mode: str,
     intent_digest: str,
-    channels: list[dict[str, Any]],
+    channels: Sequence[Mapping[str, Any]],
     methods: dict[str, Any],
     artifacts: dict[str, Any],
     crypto: dict[str, Any],

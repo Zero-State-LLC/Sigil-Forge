@@ -16,6 +16,7 @@ from sigil_forge.wallpaper.providers import (
     enrich_prompt_package,
     expand_provider_command,
     load_background_image,
+    resolve_background,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -260,3 +261,32 @@ def test_host_command_path_with_spaces_and_quotes_stays_one_argument(tmp_path: P
     assert ok, err
     argv = json.loads(out_path.read_text())
     assert argv == ["--prompt", str(odd / "p.json"), str(out_path), "-w", "8"]
+
+
+@pytest.mark.parametrize(
+    "method,has_path,expected_provider,notes",
+    [
+        ("procedural", False, "custom", []),
+        ("operator_supplied", False, "standin", ["operator_supplied_missing_path_fallback_procedural"]),
+        ("operator_supplied", True, "standin", ["operator_background_unusable_fallback_procedural"]),
+        ("ai_generated", True, "standin", [
+            "ai_host_file_unusable",
+            "ai_generated_procedural_standin_prompt_package_ready_for_host",
+        ]),
+    ],
+)
+def test_procedural_background_provenance(tmp_path, method, has_path, expected_provider, notes):
+    source = tmp_path / "bad.png"
+    source.write_bytes(b"not a PNG")
+    result = resolve_background(
+        background_method=method, width=4, height=3, seed=7, complexity=0.2, theme="solar",
+        surface="desktop", prompt_path=tmp_path / "prompt", bg_file=tmp_path / "out",
+        background_path=source if has_path else None, provider="custom", model="model",
+    )
+    assert result.rgb == procedural_background(4, 3, seed=7, complexity=0.2, theme="solar")
+    assert result.background_method == "procedural"
+    assert result.provider == expected_provider
+    assert result.model == "model"
+    assert result.notes == notes
+    assert result.command_ran is None
+    assert result.source_path == (str(source) if method == "operator_supplied" and has_path else None)

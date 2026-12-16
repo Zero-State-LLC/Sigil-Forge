@@ -202,3 +202,13 @@ class TestCrossBackend:
         assert env["has_vault"] is True
         monkeypatch.setenv(aes_gcm.ENV_VAR, second)
         assert open_vault_blob(sealed, "vault-pass") == vault
+
+
+def test_dispatcher_annotations_resolve_without_optional_libraries():
+    code = (
+        "import sys, typing; sys.path.insert(0, 'src'); "
+        "from sigil_forge import aes_gcm; "
+        "typing.get_type_hints(aes_gcm); "
+        "assert aes_gcm.backend() == 'pure-python'"
+    )
+    subprocess.run([sys.executable, "-I", "-S", "-c", code], cwd=ROOT, check=True)

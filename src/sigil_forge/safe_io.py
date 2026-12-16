@@ -22,13 +22,19 @@ class UnsafeFile(OSError):
     """The path is not a plain file within the size limit."""
 
 
+def _open_for_read(path: Path) -> int:
+    # Windows text mode translates CRLF and treats 0x1a in the PNG signature as EOF.
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+    flags |= getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
+    return os.open(path, flags)
+
+
 def read_regular(path: Path | str, limit: int) -> bytes:
     """Read at most ``limit`` bytes of a regular file, without following a link."""
     path = Path(path)
     if path.is_symlink():
         raise UnsafeFile("symlink")
-    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags)
+    fd = _open_for_read(path)
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
@@ -60,8 +66,7 @@ def read_head(path: Path | str, n: int) -> bytes:
     try:
         if path.is_symlink():
             return b""
-        flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
-        fd = os.open(path, flags)
+        fd = _open_for_read(path)
     except OSError:
         return b""
     try:

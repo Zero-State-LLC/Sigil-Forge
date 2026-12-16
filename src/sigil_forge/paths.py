@@ -129,12 +129,17 @@ def ensure_private_dir(path: Path) -> Path:
 
 
 def write_private_text(path: Path, text: str) -> None:
-    """Atomically write ``text`` to a file only the owner can read (0600)."""
+    """Write UTF-8 using the same native newlines as a text-mode file."""
+    write_private_bytes(path, text.replace("\n", os.linesep).encode("utf-8"))
+
+
+def write_private_bytes(path: Path, data: bytes) -> None:
+    """Atomically write exact bytes to a file only the owner can read (0600)."""
     path = Path(path)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix="." + path.name + ".")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
         os.replace(tmp, path)
     except BaseException:
         try:
