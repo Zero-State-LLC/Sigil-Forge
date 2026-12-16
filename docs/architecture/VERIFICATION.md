@@ -2,7 +2,7 @@
 
 ## Environment and repeatable checks
 
-Local work only on `governance/canonical-owners`, starting at `Zero-State-LLC/Sigil-Forge` main `f135b17d6bbbc4c98c7d09b6b02152459f333511`. The personal copy is archived. No publishing, repository setting changes or remote CI runs.
+The first four batches were tested locally on `governance/canonical-owners`, starting at `Zero-State-LLC/Sigil-Forge` main `f135b17d6bbbc4c98c7d09b6b02152459f333511`. [PR #60](https://github.com/Zero-State-LLC/Sigil-Forge/pull/60) maps those local commits to the published trees and records hosted results.
 
 The baseline used Windows CPython 3.13.18 with pinned development and optional packages. The sandbox denies WSL and the shared-object initialization needed by Git Bash and Cygwin. Installer, symbolic link, FIFO, shell and POSIX-mode assertions therefore run in local QEMU guests with no network interface. These use Linux 6.12, Alpine 3.22, Python 3.12.16, Bash and Git. Other tests use native Windows and the optional libraries. [Exact pytest commands](COMMANDS.md) cover every collected ID. Times are elapsed measurements for each invocation, with concurrent jobs and different platforms. They cannot establish a speedup.
 
@@ -120,3 +120,21 @@ Reinstating the old CLI and wizard and hiding the entry script in the disposable
 - Batch 2 counts nine file hashes, two spec hashes, three version reads, two public inspections, two framing paths, one statistics header reader and one artifact domain label.
 - Batch 3 counts three cell projections, three square order reads, the opaque, stroke and glow paths, and the initial render.
 - Batch 4 counts 47 operator and validation sites as detailed above.
+
+## Windows follow-up
+
+**Baseline at `1a38002`.** Native Windows with CPython 3.13.18 read `VERSION` back with CRLF after a round trip on an LF checkout. The rebuilt test sheet passed on the same machine because the reader recognizes historical Windows line endings. Requiring the same file to verify without legacy conversion reproduced the problem. The actual production builder already wrote the correct bytes.
+
+```sh
+python -m pytest -q tests/test_versioning.py tests/test_storyboard.py tests/test_artifact_io.py --tb=short -rs
+python -m pytest -q tests/test_versioning.py::test_version_edits_preserve_source_bytes tests/test_storyboard.py::test_rebuilt_sheet_verifies_without_legacy_newline_conversion tests/test_storyboard.py::test_successful_rebuild_replaces_a_legacy_sheet_byte_for_byte --tb=short
+python -m pytest -q tests/test_versioning.py tests/test_artifact_io.py tests/test_png_stats.py tests/test_storyboard.py::test_rebuilt_sheet_verifies_without_legacy_newline_conversion tests/test_storyboard.py::test_successful_rebuild_replaces_a_legacy_sheet_byte_for_byte tests/test_storyboard.py::test_expected_root_is_what_ties_a_board_to_its_author tests/test_storyboard.py::test_board_writes_a_sheet_and_a_root tests/test_storyboard.py::test_failed_rebuild_keeps_the_earlier_board tests/test_storyboard.py::test_rollback_never_removes_a_run_folder_that_was_already_there tests/test_storyboard.py::test_a_sheet_with_anything_extra_does_not_verify --tb=short
+python -m pytest -q tests/test_artifact_io.py tests/test_png_stats.py tests/test_versioning.py tests/test_storyboard.py
+```
+
+- The first command on the baseline reported 98 passes, three failures and two platform skips. The two failures unrelated to versioning occurred while creating links on a host without symlink privilege (WinError 1314). The Windows CI command above includes both tests. POSIX permissions and FIFOs remain Linux checks.
+- The first five new cases exposed four failures before the fix and passed after it. The successful rebuild test passed on the baseline. Independent review found two more cases, bare CR and a damaged version marker. Both failed on the intermediate patch and passed after the correction. The final targeted Windows selection passed 43 checks, including the original rollback and expected-root assertions.
+- For a transfer check, the Windows CLI built the same three-frame board twice. The test helper also built a two-frame sheet from those runs. The files were transferred unchanged into the offline Linux guest. Both platforms verified each sheet with `python scripts/sigil_forge.py storyboard-verify "$SHEET" --expect-root "$ROOT"` and its matching root. The shortened sheet failed against the three-frame root. Matching SHA-256 values were `64e04ab64e3f14c43e75659c0eea867690a56c5ef219e9bafed1c4c7396b7c0b` and `e213d1428247f3320924f9150c805d177cee588182d0377e51cfcc1c28d406c0` respectively.
+- In disposable copies of all seven release files, `python scripts/set_version.py 10.20.30`, `python scripts/set_version.py --check` and `python scripts/set_version.py 0.19.0` restored each byte with LF, CRLF, CR and mixed endings without a final newline. Removing the mandatory integration marker caused the preflight to abort before writing anything.
+
+**Full local verification.** The batch 4 [group commands](COMMANDS.md) collected 811 distinct tests. All 19 groups passed in 121.17 s, with 801 passes, 21 passing subtests and ten optional skips. Four offline proof groups covered the ten skipped cases and the availability guard in 177.29 s. Ruff, mypy over 68 modules, version and frontmatter checks, Bash preview, the 18 evaluations and the installed wheel passed. The build took 35.02 s. The generated wallpaper, glyph and root verified. No release number changed.

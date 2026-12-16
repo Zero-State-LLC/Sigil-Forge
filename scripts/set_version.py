@@ -22,7 +22,8 @@ V = r"\d+\.\d+\.\d+"
 
 # (file, pattern with the version as group 2, how many times it must match)
 PLACES: list[tuple[str, str, int]] = [
-    ("SKILL.md", rf"(?m)^(version: )({V})$", 1),
+    # Match the full line without consuming LF, CRLF or bare CR.
+    ("SKILL.md", rf"(?:\A|(?<=[\r\n]))(version: )({V})(?=[\r\n]|\Z)", 1),
     ("README.md", rf"(<strong>v)({V})(?=</strong>)", 1),
     ("QUICKSTART.md", rf"(\*\*Current version: )({V})(?=\.\*\*)", 1),
     ("docs/index.html", rf'(<p class="eyebrow">v)({V})(?= )', 1),
@@ -37,15 +38,20 @@ PLACES: list[tuple[str, str, int]] = [
 ]
 
 
+def _read_source(path: Path) -> str:
+    """Keep original line endings, including mixed LF and CRLF in one file."""
+    return path.read_bytes().decode("utf-8")
+
+
 def current() -> str:
-    return (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    return _read_source(ROOT / "VERSION").strip()
 
 
 def found() -> list[tuple[str, str, list[str]]]:
     """(file, pattern, versions found) for every place; raises if a place is missing."""
     out = []
     for rel, pattern, count in PLACES:
-        text = (ROOT / rel).read_text(encoding="utf-8")
+        text = _read_source(ROOT / rel)
         versions = [m.group(2) for m in re.finditer(pattern, text)]
         if len(versions) != count:
             raise SystemExit(f"{rel}: expected {count} match(es) of {pattern!r}, found {len(versions)}")
@@ -65,11 +71,18 @@ def write(version: str) -> None:
     if not SEMVER.fullmatch(version):
         raise SystemExit(f"not MAJOR.MINOR.PATCH: {version!r}")
     found()  # every place must exist before anything is changed
-    (ROOT / "VERSION").write_text(version + "\n", encoding="utf-8")
+    source = ROOT / "VERSION"
+    # Preserve surrounding whitespace even when repairing an unreadable marker.
+    original = source.read_bytes() if source.exists() else b""
+    old = original.strip()
+    if old:
+        source.write_bytes(original.replace(old, version.encode("utf-8"), 1))
+    else:
+        source.write_text(version + "\n", encoding="utf-8")
     for rel, pattern, _count in PLACES:
         path = ROOT / rel
-        text = path.read_text(encoding="utf-8")
-        path.write_text(re.sub(pattern, lambda m: m.group(1) + version, text), encoding="utf-8")
+        text = re.sub(pattern, lambda m: m.group(1) + version, _read_source(path))
+        path.write_bytes(text.encode("utf-8"))
 
 
 def main(argv: list[str]) -> int:
