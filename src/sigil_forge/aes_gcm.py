@@ -16,23 +16,25 @@ inputs does not change. Both backends produce identical bytes.
 from __future__ import annotations
 
 import os
-from typing import Tuple
+from typing import TYPE_CHECKING, Tuple
 
 from sigil_forge import aes_gcm_pure as _pure
 
+# Keep runtime annotations resolvable even in a stdlib-only install.
+if not TYPE_CHECKING:
+    _LibraryAESGCM = object
+
+_AESGCM: type[_LibraryAESGCM] | None = None
+_LOAD_PROBLEM: str | None = None
 try:  # resolved once at import
     from cryptography.exceptions import InvalidTag as _InvalidTag
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM as _AESGCM
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM as _LibraryAESGCM
 except ImportError:
-    _AESGCM = None
-    _InvalidTag = None
-    _LOAD_PROBLEM = None  # simply not installed
+    pass  # simply not installed
 except Exception as _exc:  # noqa: BLE001 - installed but broken
-    _AESGCM = None
-    _InvalidTag = None
     _LOAD_PROBLEM = type(_exc).__name__
 else:
-    _LOAD_PROBLEM = None
+    _AESGCM = _LibraryAESGCM
 
 ENV_VAR = "SIGIL_FORGE_AES_BACKEND"
 _TAG_LEN = 16
@@ -48,18 +50,16 @@ def _requested() -> str:
     return value
 
 
-def _use_library() -> bool:
+def _library() -> type[_LibraryAESGCM] | None:
     mode = _requested()
     if mode == "pure":
-        return False
-    if _AESGCM is None:
-        if mode == "cryptography":
-            raise RuntimeError(
-                f"{ENV_VAR}=cryptography but the 'cryptography' package is not "
-                "installed (pip install cryptography)"
-            )
-        return False
-    return True
+        return None
+    if mode == "cryptography" and _AESGCM is None:
+        raise RuntimeError(
+            f"{ENV_VAR}=cryptography but the 'cryptography' package is not "
+            "installed (pip install cryptography)"
+        )
+    return _AESGCM
 
 
 def backend_note() -> str:
@@ -68,7 +68,7 @@ def backend_note() -> str:
     The built-in AES-GCM is correct but not constant-time. A broken install
     of ``cryptography`` used to fall back to it without a word.
     """
-    if _use_library():
+    if _library() is not None:
         return ""
     if _LOAD_PROBLEM:
         return (
@@ -85,7 +85,7 @@ def backend_note() -> str:
 
 def backend() -> str:
     """Name of the backend the next call will use: 'cryptography' or 'pure-python'."""
-    return "cryptography" if _use_library() else "pure-python"
+    return "cryptography" if _library() is not None else "pure-python"
 
 
 def _nonce_ok_for_library(nonce: bytes) -> bool:
@@ -99,11 +99,12 @@ def aes_gcm_encrypt(
     aad: bytes = b"",
 ) -> Tuple[bytes, bytes]:
     """AES-GCM encrypt. Returns (ciphertext, tag) with 16-byte tag."""
-    if not _use_library() or not _nonce_ok_for_library(nonce):
+    library = _library()
+    if library is None or not _nonce_ok_for_library(nonce):
         return _pure.aes_gcm_encrypt(key, nonce, plaintext, aad)
     if len(key) not in (16, 24, 32):
         raise ValueError("key must be 16, 24, or 32 bytes")
-    out = _AESGCM(key).encrypt(nonce, plaintext, aad or None)
+    out = library(key).encrypt(nonce, plaintext, aad or None)
     return out[:-_TAG_LEN], out[-_TAG_LEN:]
 
 
@@ -115,14 +116,15 @@ def aes_gcm_decrypt(
     aad: bytes = b"",
 ) -> bytes:
     """AES-GCM decrypt. Raises ValueError if authentication fails."""
-    if not _use_library() or not _nonce_ok_for_library(nonce):
+    library = _library()
+    if library is None or not _nonce_ok_for_library(nonce):
         return _pure.aes_gcm_decrypt(key, nonce, ciphertext, tag, aad)
     if len(key) not in (16, 24, 32):
         raise ValueError("key must be 16, 24, or 32 bytes")
     if len(tag) != _TAG_LEN:
         raise ValueError("tag must be 16 bytes")
     try:
-        return _AESGCM(key).decrypt(nonce, bytes(ciphertext) + bytes(tag), aad or None)
+        return library(key).decrypt(nonce, bytes(ciphertext) + bytes(tag), aad or None)
     except _InvalidTag:
         raise ValueError("AES-GCM authentication failed") from None
 

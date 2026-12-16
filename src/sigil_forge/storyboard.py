@@ -20,6 +20,7 @@ import base64
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import tempfile
@@ -33,7 +34,8 @@ from sigil_forge.ontology import assert_not_entity_seal_request
 from sigil_forge.paths import (
     default_out_dir,
     ensure_private_dir,
-    skill_root,
+    forge_version,
+    write_private_bytes,
     write_private_text,
 )
 from sigil_forge.safe_io import read_regular
@@ -154,13 +156,6 @@ def build_sheet_svg(board_id: str, board_root: str, frames: list[dict[str, Any]]
     return "\n".join(lines) + "\n"
 
 
-def _forge_version() -> str:
-    vpath = skill_root() / "VERSION"
-    if vpath.is_file():
-        return vpath.read_text(encoding="utf-8").strip() or "0.0.0"
-    return "0.0.0"
-
-
 def build_storyboard(
     intents: list[str],
     *,
@@ -218,7 +213,7 @@ def build_storyboard(
             )
         board_id = board_id_for([f["intent_digest"] for f in frames])
         board_root = board_root_for(frames)
-        sheet = build_sheet_svg(board_id, board_root, frames, glyphs)
+        sheet = build_sheet_svg(board_id, board_root, frames, glyphs).encode("utf-8")
         sb_dir = root / "storyboards"
         if not sb_dir.exists():
             made_sb_dir = sb_dir
@@ -233,18 +228,18 @@ def build_storyboard(
             "board_id": board_id,
             "board_root": board_root,
             "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "forge_version": _forge_version(),
+            "forge_version": forge_version(),
             "frames": frames,
             "sheet": {
                 "path": sheet_path.name,
-                "sha256": hashlib.sha256(sheet.encode("utf-8")).hexdigest(),
+                "sha256": hashlib.sha256(sheet).hexdigest(),
             },
         }
         # Re-running the same intents replaces that board's two files. Keep
         # what was there so a failure puts the earlier board back intact.
         for target in (sheet_path, index_path):
             previous[target] = target.read_bytes() if target.is_file() else None
-        write_private_text(sheet_path, sheet)
+        write_private_bytes(sheet_path, sheet)
         write_private_text(
             index_path, json.dumps(index, indent=2, sort_keys=True) + "\n"
         )
@@ -256,7 +251,7 @@ def build_storyboard(
                 if before is None:
                     target.unlink(missing_ok=True)
                 else:
-                    write_private_text(target, before.decode("utf-8"))
+                    write_private_bytes(target, before)
             except OSError:
                 pass
         if made_sb_dir is not None:
@@ -342,6 +337,16 @@ def _check_expected(out: dict[str, Any], expected_root: str | None) -> list[str]
     return []
 
 
+def _sheet_bytes(path: Path) -> bytes:
+    """Older Windows sheets were hashed with LF and saved with CRLF."""
+    data = read_regular(path, MAX_SHEET_BYTES)
+    # Preserve Windows verification of that exact spelling. Mixed line
+    # endings and extra content still fail the canonical sheet comparison.
+    if os.linesep == "\r\n" and data.count(b"\r\n") == data.count(b"\n"):
+        return data.replace(b"\r\n", b"\n")
+    return data
+
+
 def verify_sheet(sheet_path: Path | str, *, expected_root: str | None = None) -> dict[str, Any]:
     """Check a storyboard sheet on its own: no index, no run folders needed.
 
@@ -353,7 +358,7 @@ def verify_sheet(sheet_path: Path | str, *, expected_root: str | None = None) ->
     path = Path(sheet_path)
     out = _result(path, "sheet")
     try:
-        text = read_regular(path, MAX_SHEET_BYTES).decode("utf-8")
+        text = _sheet_bytes(path).decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         out["detail"] = f"cannot read sheet: {_why(exc)}"
         return out
@@ -482,7 +487,7 @@ def verify_index(index_path: Path | str, *, expected_root: str | None = None) ->
         else:
             sheet_path = path.parent / name
             try:
-                actual = hashlib.sha256(read_regular(sheet_path, MAX_SHEET_BYTES)).hexdigest()
+                actual = hashlib.sha256(_sheet_bytes(sheet_path)).hexdigest()
             except OSError:
                 problems.append("sheet is missing or unreadable")
             else:

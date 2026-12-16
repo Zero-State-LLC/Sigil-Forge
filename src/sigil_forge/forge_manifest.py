@@ -22,10 +22,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from sigil_forge.artifact_root import merkle_root
+from sigil_forge.choices import FORGE_MODES as FORGE_MODES
 from sigil_forge.safe_io import read_regular
 
 PUBLIC_SCHEMA_VERSION = "2.0.0"
@@ -70,7 +72,6 @@ PUBLIC_KEYS = frozenset(
         "output", "construction",
     }
 )
-FORGE_MODES = ("creative", "practice")
 CHANNEL_STATUSES = ("applied", "skipped", "private")
 # Channels drawn from the intent's letters. Whether one applied can depend on
 # the letters themselves (an intent with no consonants has no monogram), so
@@ -109,7 +110,8 @@ def public_methods(methods: dict[str, Any] | None) -> dict[str, Any]:
         return out
 
     result: dict[str, Any] = {}
-    for name in sorted(methods or {}, key=str):
+    methods = methods or {}
+    for name in sorted(methods, key=str):
         if name == "sigil_root" or not isinstance(methods[name], dict):
             continue
         if not isinstance(name, str) or not _PUBLIC_KEY.fullmatch(name):
@@ -118,7 +120,9 @@ def public_methods(methods: dict[str, Any] | None) -> dict[str, Any]:
     return result
 
 
-def public_channels(channels: list[dict[str, Any]] | None) -> list[dict[str, str]]:
+def public_channels(
+    channels: Sequence[Mapping[str, Any]] | None,
+) -> list[dict[str, str | None]]:
     """Channel ids with a status that says nothing about the intent's letters."""
     out = []
     for c in channels or []:
@@ -189,7 +193,7 @@ def build_method_manifest(
     forge_version: str,
     intent_digest: str,
     methods: dict[str, Any],
-    channels: list[dict[str, Any]],
+    channels: Sequence[Mapping[str, Any]],
 ) -> dict[str, Any]:
     """Private manifest: full method detail and per-channel detail."""
     return {
@@ -212,7 +216,7 @@ def build_forge_manifest(
     intent_commitment: str,
     mode: str,
     methods: dict[str, Any],
-    channels: list[dict[str, Any]],
+    channels: Sequence[Mapping[str, Any]],
     glyph_digest: str | None,
     construction: dict[str, Any] | None = None,
     method_manifest_digest: str | None = None,

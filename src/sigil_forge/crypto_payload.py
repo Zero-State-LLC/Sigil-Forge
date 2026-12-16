@@ -6,6 +6,7 @@ import hashlib
 import os
 from typing import Any
 
+from sigil_forge.choices import KDF_ALGORITHMS
 from sigil_forge.aes_gcm import aes_gcm_decrypt, aes_gcm_encrypt
 
 # OWASP Password Storage Cheat Sheet floor for PBKDF2-HMAC-SHA256. Blobs record
@@ -181,7 +182,7 @@ def open_intent(blob: dict[str, Any], passphrase: str) -> str:
     if blob.get("alg") != "aes-256-gcm":
         raise ValueError(f"unsupported alg: {blob.get('alg')!r}")
     kdf = (blob.get("kdf") or "pbkdf2-sha256").lower()
-    if kdf not in ("pbkdf2-sha256", "argon2id"):
+    if kdf not in KDF_ALGORITHMS:
         raise ValueError(f"unsupported kdf: {blob.get('kdf')!r}")
     missing = [k for k in _REQUIRED_BLOB_KEYS if k not in blob]
     if missing:

@@ -229,7 +229,7 @@ def _verify_svg(path: Path, expected_digest: str | None = None) -> dict[str, Any
 def _verify_png(path: Path, expected_digest: str | None = None) -> dict[str, Any]:
     channels: list[str] = []
     try:
-        from sigil_forge.wallpaper.vault import probe_png_public
+        from sigil_forge.stego_envelope import probe_png_public
 
         env = probe_png_public(read_regular(path, MAX_PNG_FILE_BYTES))
         digest_hex = env.get("intent_digest")

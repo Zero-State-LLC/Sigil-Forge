@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sigil_forge.crypto_domains import MERKLE_LEAF_V1, MERKLE_NODE_V1, domain_sha256
+from sigil_forge.crypto_domains import DOMAIN_STR, MERKLE_LEAF_V1, MERKLE_NODE_V1, domain_sha256
 
 
 def _as_bytes(value: str | bytes) -> bytes:
@@ -67,7 +67,7 @@ def build_sigil_root(leaf_map: dict[str, str | bytes | None]) -> dict[str, Any]:
     root = merkle_root(leaves)
     return {
         "schema_version": "1.0.0",
-        "domain": "SIGIL-FORGE/ARTIFACT-ROOT/V1",
+        "domain": DOMAIN_STR["artifact_root"],
         "sigil_root": root,
         "leaves": [
             {"type": t, "value": v if isinstance(v, str) else v.hex()}

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any
 
+from sigil_forge.paths import file_digest
 from sigil_forge.wallpaper.safe_zones import check_safe_zones
-from sigil_forge.wallpaper.seed import file_sha256
+from sigil_forge.wallpaper.spec import wallpaper_spec_digest
 
 
 def plaintext_scan(path: Path, forbidden_phrases: list[str] | None = None) -> str:
@@ -57,7 +57,7 @@ def verify_wallpaper(
         notes.append(f"decode_error:{exc}")
 
     # Geometry: source glyph digest must match spec
-    src_digest = file_sha256(str(source_glyph_path))
+    src_digest = file_digest(str(source_glyph_path))
     geometry = src_digest == spec["source"]["glyph_digest"]
     if not geometry:
         notes.append("glyph_digest_mismatch")
@@ -75,16 +75,8 @@ def verify_wallpaper(
         notes.append("privacy_policy_violation")
         privacy = "fail"
 
-    bg_digest = file_sha256(str(background_path)) if background_path and background_path.is_file() else None
-    out_digest = file_sha256(str(output_path))
-
-    # Spec digest
-    spec_copy = {k: v for k, v in spec.items() if k != "artifacts"}
-    import hashlib
-
-    spec_digest = hashlib.sha256(
-        json.dumps(spec_copy, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    bg_digest = file_digest(str(background_path)) if background_path and background_path.is_file() else None
+    out_digest = file_digest(str(output_path))
 
     status = "verified"
     if dim != "pass" or not geometry or privacy == "fail" or safe == "fail":
@@ -92,7 +84,7 @@ def verify_wallpaper(
 
     return {
         "schema_version": "1.0.0",
-        "wallpaper_spec_digest": spec_digest,
+        "wallpaper_spec_digest": wallpaper_spec_digest(spec),
         "source_glyph_digest": src_digest,
         "background_digest": bg_digest,
         "output_digest": out_digest,

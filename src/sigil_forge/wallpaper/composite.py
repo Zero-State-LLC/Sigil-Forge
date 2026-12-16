@@ -9,19 +9,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from sigil_forge.layout_raster import line_pixels
+from sigil_forge.paths import file_digest
 from sigil_forge.stego_png import write_rgb_png
-from sigil_forge.wallpaper.seed import file_sha256
-
-# --- minimal pure RGB PNG helpers for wallpaper canvas ---
-
-
-def _hash_color(seed: int, i: int) -> tuple[int, int, int]:
-    x = (seed ^ (i * 0x9E3779B97F4A7C15)) & 0xFFFFFFFFFFFFFFFF
-    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9 & 0xFFFFFFFFFFFFFFFF
-    r = (x >> 16) & 0xFF
-    g = (x >> 8) & 0xFF
-    b = x & 0xFF
-    return r, g, b
 
 
 def procedural_background(
@@ -98,7 +88,7 @@ def _parse_svg_polylines(svg_text: str) -> list[list[tuple[float, float]]]:
     return polys
 
 
-def _bresenham(
+def _blend_line(
     buf: bytearray,
     w: int,
     h: int,
@@ -109,28 +99,15 @@ def _bresenham(
     rgb: tuple[int, int, int],
     alpha: float,
 ) -> None:
-    dx = abs(x1 - x0)
-    dy = -abs(y1 - y0)
-    sx = 1 if x0 < x1 else -1
-    sy = 1 if y0 < y1 else -1
-    err = dx + dy
-    x, y = x0, y0
     a = max(0.0, min(1.0, alpha))
-    while True:
+    keep = 1 - a
+    red, green, blue = rgb[0] * a, rgb[1] * a, rgb[2] * a
+    for x, y in line_pixels(x0, y0, x1, y1):
         if 0 <= x < w and 0 <= y < h:
             i = (y * w + x) * 3
-            buf[i] = int(buf[i] * (1 - a) + rgb[0] * a)
-            buf[i + 1] = int(buf[i + 1] * (1 - a) + rgb[1] * a)
-            buf[i + 2] = int(buf[i + 2] * (1 - a) + rgb[2] * a)
-        if x == x1 and y == y1:
-            break
-        e2 = 2 * err
-        if e2 >= dy:
-            err += dy
-            x += sx
-        if e2 <= dx:
-            err += dx
-            y += sy
+            buf[i] = int(buf[i] * keep + red)
+            buf[i + 1] = int(buf[i + 1] * keep + green)
+            buf[i + 2] = int(buf[i + 2] * keep + blue)
 
 
 def composite_glyph_on_background(
@@ -189,7 +166,7 @@ def composite_glyph_on_background(
                 x0, y0 = map_pt(*poly[i])
                 x1, y1 = map_pt(*poly[i + 1])
                 for ox, oy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
-                    _bresenham(
+                    _blend_line(
                         buf, width, height, x0 + ox, y0 + oy, x1 + ox, y1 + oy, stroke_rgb, g_alpha
                     )
 
@@ -197,7 +174,7 @@ def composite_glyph_on_background(
         for i in range(len(poly) - 1):
             x0, y0 = map_pt(*poly[i])
             x1, y1 = map_pt(*poly[i + 1])
-            _bresenham(buf, width, height, x0, y0, x1, y1, stroke_rgb, opacity)
+            _blend_line(buf, width, height, x0, y0, x1, y1, stroke_rgb, opacity)
 
     return bytes(buf)
 
@@ -246,4 +223,4 @@ def write_wallpaper_png(path: Path, width: int, height: int, rgb: bytes) -> str:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(write_rgb_png(width, height, rgb))
-    return file_sha256(str(path))
+    return file_digest(str(path))

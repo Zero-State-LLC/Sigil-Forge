@@ -22,7 +22,7 @@ def compress_phonetic(normalized: str) -> list[str]:
     s = re.sub(r"[^a-z\s]", "", (normalized or "").lower())
     tokens: list[str] = []
     for word in s.split():
-        cluster = []
+        cluster: list[str] = []
         for ch in word:
             if ch in _VOWELS:
                 if cluster:

@@ -16,7 +16,9 @@ from __future__ import annotations
 import base64
 import json
 import re
-from typing import Any, TypedDict
+from typing import Any
+
+from sigil_forge.channels import ChannelStatus as ChannelStatus, channel_status, merge_channels
 
 EPS = 0.001
 
@@ -30,25 +32,8 @@ MB_PATH_EPSILON = 1 << 1
 MB_PATH_ORDER = 1 << 2
 MB_METRIC_QUANTIZE = 1 << 3
 
-_CHANNEL_BITS = {
-    "svg_metadata": MB_SVG_METADATA,
-    "path_epsilon": MB_PATH_EPSILON,
-    "path_order": MB_PATH_ORDER,
-    "metric_quantize": MB_METRIC_QUANTIZE,
-}
-
 # Float token in path d / polyline points (sign, int/frac)
 _FLOAT_RE = re.compile(r"[-+]?(?:\d+\.\d+|\d+\.|\.\d+|\d+)(?:[eE][-+]?\d+)?")
-
-
-class ChannelStatus(TypedDict):
-    id: str
-    status: str  # "applied" | "skipped"
-    detail: str
-
-
-def _status(cid: str, status: str, detail: str) -> ChannelStatus:
-    return {"id": cid, "status": status, "detail": detail}
 
 
 def _digest_bits(digest_hex: str) -> list[int]:
@@ -334,7 +319,7 @@ def embed(
         if n_floats > 0:
             bitmap |= MB_PATH_EPSILON
             channels.append(
-                _status(
+                channel_status(
                     "path_epsilon",
                     "applied",
                     f"perturbed {n_floats} floats eps={EPS}",
@@ -342,10 +327,10 @@ def embed(
             )
         else:
             channels.append(
-                _status("path_epsilon", "skipped", "no path/polyline floats")
+                channel_status("path_epsilon", "skipped", "no path/polyline floats")
             )
     except Exception as exc:  # noqa: BLE001 — channel isolation
-        channels.append(_status("path_epsilon", "skipped", f"error: {exc}"))
+        channels.append(channel_status("path_epsilon", "skipped", f"error: {exc}"))
 
     # --- metric_quantize (data attributes) ---
     try:
@@ -353,7 +338,7 @@ def embed(
         if n_groups > 0:
             bitmap |= MB_METRIC_QUANTIZE
             channels.append(
-                _status(
+                channel_status(
                     "metric_quantize",
                     "applied",
                     f"data-sf-metric on {n_groups} group(s)",
@@ -361,17 +346,17 @@ def embed(
             )
         else:
             channels.append(
-                _status("metric_quantize", "skipped", "no path groups found")
+                channel_status("metric_quantize", "skipped", "no path groups found")
             )
     except Exception as exc:  # noqa: BLE001
-        channels.append(_status("metric_quantize", "skipped", f"error: {exc}"))
+        channels.append(channel_status("metric_quantize", "skipped", f"error: {exc}"))
 
     # --- path_order (manifest binding; monogram before kamea) ---
     token = _order_token(digest_hex)
     if _path_order_ok(out):
         bitmap |= MB_PATH_ORDER
         channels.append(
-            _status(
+            channel_status(
                 "path_order",
                 "applied",
                 f"manifest binding monogram<kamea order_token={token}",
@@ -379,7 +364,7 @@ def embed(
         )
     else:
         channels.append(
-            _status(
+            channel_status(
                 "path_order",
                 "skipped",
                 "expected spare-monogram before kamea-path",
@@ -396,7 +381,7 @@ def embed(
         out = _insert_metadata(out, payload_b64)
         ver = 2 if sigil_root else 1
         channels.append(
-            _status(
+            channel_status(
                 "svg_metadata",
                 "applied",
                 f"sf:payload v={ver} m={bitmap}"
@@ -406,14 +391,9 @@ def embed(
     except Exception as exc:  # noqa: BLE001
         # clear metadata bit if insert failed
         bitmap &= ~MB_SVG_METADATA
-        channels.append(_status("svg_metadata", "skipped", f"error: {exc}"))
+        channels.append(channel_status("svg_metadata", "skipped", f"error: {exc}"))
 
-    # Stable channel report order
-    order = ["svg_metadata", "path_epsilon", "path_order", "metric_quantize"]
-    by_id = {c["id"]: c for c in channels}
-    channels = [by_id[i] for i in order if i in by_id]
-
-    return out, channels
+    return out, merge_channels(channels)
 
 
 def extract(svg: str) -> dict[str, Any]:

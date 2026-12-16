@@ -16,17 +16,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from sigil_forge.kamea import KAMEA_SQUARES
+from sigil_forge.choices import SEAL_KINDS
+from sigil_forge.kamea import KAMEA_SQUARES, cell_centers, square_order
 from sigil_forge.paths import skill_root
 
 PLATE_REL = Path("references") / "planetary-plate-strokes.json"
 PLATE_CORPUS_ID = "planetary_plate_strokes_v1"
 
-KIND_ROLE = {
-    "traditional_seal": "traditional_seal",
-    "intelligence_character": "intelligence_character",
-    "spirit_character": "spirit_character",
-}
+KIND_ROLE = {kind: kind for kind in SEAL_KINDS}
 
 
 @lru_cache(maxsize=1)
@@ -46,27 +43,11 @@ def plate_corpus_path() -> Path:
     return skill_root() / PLATE_REL
 
 
-def _find_cell(square: list[list[int]], number: int) -> tuple[int, int] | None:
-    for r, row in enumerate(square):
-        for c, val in enumerate(row):
-            if val == number:
-                return r, c
-    return None
-
-
 def successive_path_cells(planet: str) -> list[list[float]]:
     """Cell-center path 1..n² in kamea_cells space."""
-    key = planet.strip().lower()
-    square = KAMEA_SQUARES[key]
-    n_max = len(square) ** 2
-    path: list[list[float]] = []
-    for v in range(1, n_max + 1):
-        cell = _find_cell(square, v)
-        if cell is None:
-            continue
-        r, c = cell
-        path.append([float(c + 0.5), float(r + 0.5)])
-    return path
+    square = KAMEA_SQUARES[planet.strip().lower()]
+    centers = cell_centers(square)
+    return [list(centers[v]) for v in range(1, len(square) ** 2 + 1) if v in centers]
 
 
 def kamea_frame_stroke(order: int) -> list[list[float]]:
@@ -144,7 +125,7 @@ def resolve_plate_entry(planet: str, kind: str) -> dict[str, Any] | None:
     if not strokes:
         return None
     space = (role.get("coordinate_space") or "unit_box").strip()
-    order = len(KAMEA_SQUARES[key])
+    order = square_order(key)
     if space == "unit_box":
         cells = unit_to_kamea_cells(strokes, order)
     elif space == "kamea_cells":

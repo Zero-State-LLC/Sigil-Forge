@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from pathlib import Path
+import hashlib
 import os
 import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
 
 
 _ROOT_ENV = ("SIGIL_FORGE_HOME", "SIGIL_FORGE_ROOT", "SIGIL_FORGE_DIR", "SIGIL_FORGE_SKILL_DIR")
@@ -69,6 +70,23 @@ def skill_root() -> Path:
     return _find_install_root(here.parent) or here.parents[2]
 
 
+def forge_version() -> str:
+    """Version recorded in artifacts when a data tree is present."""
+    marker = skill_root() / "VERSION"
+    if marker.is_file():
+        return marker.read_text(encoding="utf-8").strip() or "0.0.0"
+    return "0.0.0"
+
+
+def file_digest(path: Path | str) -> str:
+    """Stream an existing local file without loading it all into memory."""
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def default_state_root() -> Path:
     """Where private state (products, wizard sessions) lives.
 
@@ -129,12 +147,17 @@ def ensure_private_dir(path: Path) -> Path:
 
 
 def write_private_text(path: Path, text: str) -> None:
-    """Atomically write ``text`` to a file only the owner can read (0600)."""
+    """Write UTF-8 using the same native newlines as a text-mode file."""
+    write_private_bytes(path, text.replace("\n", os.linesep).encode("utf-8"))
+
+
+def write_private_bytes(path: Path, data: bytes) -> None:
+    """Atomically write exact bytes to a file only the owner can read (0600)."""
     path = Path(path)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix="." + path.name + ".")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
         os.replace(tmp, path)
     except BaseException:
         try:

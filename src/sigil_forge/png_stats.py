@@ -11,12 +11,9 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from sigil_forge.stego_envelope import SF11_MAGIC
-from sigil_forge.stego_png import MAGIC as SF1_MAGIC
+from sigil_forge.safe_io import MAX_PNG_FILE_BYTES as MAX_FILE_BYTES
+from sigil_forge.stego_envelope import png_header_format
 from sigil_forge.stego_png import read_rgb_png
-from sigil_forge.wallpaper.vault import SF12_MAGIC
-
-MAX_FILE_BYTES = 64 * 1024 * 1024
 
 NOTE = (
     "Descriptive statistics only. Not a steganography detector; a carrier "
@@ -24,7 +21,6 @@ NOTE = (
 )
 
 _LSB_TABLE = bytes(v & 1 for v in range(256))
-_HEADERS = ((SF12_MAGIC, "SF12"), (SF11_MAGIC, "SF11"), (SF1_MAGIC, "SF1"))
 
 
 def _ratio(ones: int, total: int) -> float:
@@ -51,19 +47,6 @@ def chi_square_pairs(counts: list[int]) -> tuple[float, int]:
     return stat, max(used - 1, 0)
 
 
-def _header(rgb: bytes) -> str | None:
-    """Name the payload format whose magic sits in the first 32 LSBs."""
-    if len(rgb) < 32:
-        return None
-    head = bytearray(4)
-    for i in range(32):
-        head[i >> 3] = (head[i >> 3] << 1) | (rgb[i] & 1)
-    for magic, name in _HEADERS:
-        if bytes(head) == magic:
-            return name
-    return None
-
-
 def analyze_png(path: Path | str, *, max_bytes: int = MAX_FILE_BYTES) -> dict[str, Any]:
     """Return LSB-plane statistics for an 8-bit RGB PNG (raises on bad input)."""
     p = Path(path)
@@ -87,7 +70,7 @@ def analyze_png(path: Path | str, *, max_bytes: int = MAX_FILE_BYTES) -> dict[st
     counter = Counter(rgb)
     hist = [counter.get(v, 0) for v in range(256)]
     chi, df = chi_square_pairs(hist)
-    header = _header(rgb)
+    header = png_header_format(rgb)
     return {
         "path": str(p),
         "width": width,

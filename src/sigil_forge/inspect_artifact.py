@@ -45,7 +45,7 @@ def inspect_path(path: Path | str) -> dict[str, Any]:
 
         if p.is_file() and (suffix == ".png" or _looks_png(p)):
             out["carrier"] = "PNG"
-            from sigil_forge.wallpaper.vault import probe_png_public
+            from sigil_forge.stego_envelope import probe_png_public
 
             env = probe_png_public(read_regular(p, MAX_PNG_FILE_BYTES))
             out["format_version"] = env.get("format")

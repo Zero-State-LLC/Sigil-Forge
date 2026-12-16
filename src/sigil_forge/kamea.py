@@ -14,16 +14,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-# Stable Chaldean order: Saturn 3 … Luna 9
-PLANET_ORDER: tuple[str, ...] = (
-    "saturn",
-    "jupiter",
-    "mars",
-    "sol",
-    "venus",
-    "mercury",
-    "luna",
-)
+from sigil_forge.choices import KAMEA_ENCODINGS as KAMEA_ENCODINGS, PLANET_ORDER as PLANET_ORDER
 
 KAMEA_SQUARES: dict[str, list[list[int]]] = {
     "saturn": [
@@ -237,12 +228,13 @@ def square_max(square_name: str) -> int:
     return n * n
 
 
-def _find_cell(square: list[list[int]], number: int) -> tuple[int, int] | None:
-    for r, row in enumerate(square):
-        for c, val in enumerate(row):
-            if val == number:
-                return r, c
-    return None
+def cell_centers(square: list[list[int]]) -> dict[int, tuple[float, float]]:
+    """Index a square once per path, keeping the first row-major occurrence."""
+    centers: dict[int, tuple[float, float]] = {}
+    for row, values in enumerate(square):
+        for col, number in enumerate(values):
+            centers.setdefault(number, (col + 0.5, row + 0.5))
+    return centers
 
 
 def reduce_into_square(
@@ -441,13 +433,6 @@ def encode_hebrew_gematria(
     return original, reduced, ops, notes, translit
 
 
-KAMEA_ENCODINGS: dict[str, str] = {
-    "hebrew_gematria": "Hebrew letter gematria + reduction into square (historical default for name paths)",
-    "latin_extended": "Latin A=1..Z=26 with reduction into square (modern adaptation)",
-    "latin_mod9_v1": "Legacy 1–9 digital mapping (compatibility; not full Agrippan fidelity)",
-}
-
-
 def plot_path(letters: list[str], square_name: str) -> list[tuple[float, float]]:
     """Backward-compatible path using latin_mod9_v1 (legacy behavior)."""
     prov = build_kamea_path(
@@ -497,15 +482,14 @@ def build_kamea_path(
         original, reduced, ops, notes, translit = encode_hebrew_gematria(letters, key)
         hist = "historically_aligned_agrippan_style"
 
-    square = KAMEA_SQUARES[key]
+    centers = cell_centers(KAMEA_SQUARES[key])
     path: list[list[float]] = []
     for num in reduced:
-        cell = _find_cell(square, num)
-        if cell is None:
+        center = centers.get(num)
+        if center is None:
             notes.append(f"missing_cell_for:{num}")
             continue
-        r, c = cell
-        path.append([float(c + 0.5), float(r + 0.5)])
+        path.append(list(center))
 
     return KameaPathProvenance(
         encoding_system=enc,

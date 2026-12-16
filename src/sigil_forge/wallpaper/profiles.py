@@ -4,24 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-SURFACES = (
-    "phone_lock",
-    "phone_home",
-    "tablet",
-    "desktop",
-    "desktop_ultrawide",
+from sigil_forge.choices import (
+    INTENSITIES as INTENSITIES,
+    PLACEMENTS as PLACEMENTS,
+    SURFACES as SURFACES,
+    WALLPAPER_MODES,
 )
 
-MODES = ("stealth", "ambient", "focus", "ritual", "immersive")
-INTENSITIES = ("subtle", "balanced", "strong")
-PLACEMENTS = (
-    "center",
-    "upper_third",
-    "lower_third",
-    "left_field",
-    "right_field",
-    "custom",
-)
+MODES = WALLPAPER_MODES
 
 # Visual salience bands (not raw alpha) — mapped to opacity ranges
 MODE_SALIENCE: dict[str, tuple[float, float]] = {

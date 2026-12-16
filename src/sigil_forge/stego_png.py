@@ -21,6 +21,7 @@ from typing import Optional
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 MAGIC = b"SF1\x00"
 DIGEST_LEN = 32
+SF1_BASE_LEN = len(MAGIC) + DIGEST_LEN
 
 
 def pack_payload(digest: bytes, sealed: Optional[bytes] = None) -> bytes:
@@ -37,12 +38,12 @@ def pack_payload(digest: bytes, sealed: Optional[bytes] = None) -> bytes:
 
 def unpack_payload(payload: bytes) -> tuple[bytes, Optional[bytes]]:
     """Parse SF1 payload → (digest, sealed_or_None)."""
-    if len(payload) < 4 + DIGEST_LEN:
+    if len(payload) < SF1_BASE_LEN:
         raise ValueError("payload too short")
     if payload[:4] != MAGIC:
         raise ValueError("bad payload magic")
-    digest = payload[4 : 4 + DIGEST_LEN]
-    rest = payload[4 + DIGEST_LEN :]
+    digest = payload[4 : SF1_BASE_LEN]
+    rest = payload[SF1_BASE_LEN :]
     if not rest:
         return digest, None
     if len(rest) < 4:
@@ -234,10 +235,18 @@ def extract_lsb(png_bytes: bytes, n: int) -> bytes:
         return b""
     bits_needed = n * 8
     # Only the rows that hold the payload are decoded.
-    w, h, rgb = read_rgb_png(png_bytes, max_rgb_bytes=bits_needed)
-    if bits_needed > w * h * 3:
+    _, _, rgb = read_rgb_png(png_bytes, max_rgb_bytes=bits_needed)
+    return extract_lsb_rgb(rgb, n)
+
+
+def extract_lsb_rgb(rgb: bytes, n: int) -> bytes:
+    """Read a payload prefix from already decoded RGB samples."""
+    if n < 0:
+        raise ValueError("n must be >= 0")
+    bits_needed = n * 8
+    if bits_needed > len(rgb):
         raise ValueError(
-            f"requested {bits_needed} bits exceeds image capacity {w * h * 3}"
+            f"requested {bits_needed} bits exceeds image capacity {len(rgb)}"
         )
     out = bytearray(n)
     bit_i = 0

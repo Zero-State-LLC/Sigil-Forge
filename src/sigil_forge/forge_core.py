@@ -12,9 +12,10 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from sigil_forge.choices import FORGE_MODES
 from sigil_forge.crypto_payload import intent_digest
 from sigil_forge.fuse import Layout, build_layout
-from sigil_forge.kamea import DEFAULT_KAMEA_ENCODING, KAMEA_SQUARES
+from sigil_forge.kamea import DEFAULT_KAMEA_ENCODING, square_order
 from sigil_forge.spare import reduce_letters
 
 
@@ -75,7 +76,7 @@ def compute_forge(normalized: str, config: ForgeConfig | None = None) -> ForgeCo
     if not isinstance(normalized, str) or not normalized.strip():
         raise ValueError("normalized intent required")
     cfg = config or ForgeConfig()
-    if cfg.mode not in ("creative", "practice"):
+    if cfg.mode not in FORGE_MODES:
         raise ValueError(f"mode must be 'creative' or 'practice', got {cfg.mode!r}")
 
     digest = intent_digest(normalized)
@@ -92,7 +93,7 @@ def compute_forge(normalized: str, config: ForgeConfig | None = None) -> ForgeCo
     )
     spare = layout.spare_letters or reduce_letters(normalized)
     square_name = layout.square_name
-    order = len(KAMEA_SQUARES[square_name])
+    order = square_order(square_name)
 
     if (not layout.monogram_points and not layout.kamea_points) or (
         not spare and not layout.kamea_points

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
 
+from sigil_forge.paths import file_digest
 from sigil_forge.wallpaper.profiles import (
     SURFACE_CANVAS,
     SYMBOLIC_THEMES,
@@ -14,9 +16,16 @@ from sigil_forge.wallpaper.profiles import (
     resolve_scale,
 )
 from sigil_forge.wallpaper.safe_zones import zones_for
-from sigil_forge.wallpaper.seed import file_sha256, wallpaper_seed
+from sigil_forge.wallpaper.seed import wallpaper_seed
 
 SCHEMA_VERSION = "1.0.0"
+
+
+def wallpaper_spec_digest(spec: dict[str, Any]) -> str:
+    """Bind the current spec without its output paths and artifact hashes."""
+    fields = {key: value for key, value in spec.items() if key != "artifacts"}
+    canonical = json.dumps(fields, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def load_forge_run(run_dir: Path) -> dict[str, Any]:
@@ -67,7 +76,7 @@ def build_wallpaper_spec(
 
     forge = load_forge_run(run_dir)
     glyph_path = forge["glyph_svg"]
-    glyph_digest = file_sha256(str(glyph_path))
+    glyph_digest = file_digest(str(glyph_path))
     intent_digest = forge["intent_digest"]
     if not intent_digest or len(intent_digest) != 64:
         raise ValueError("forge packet missing intent_digest")

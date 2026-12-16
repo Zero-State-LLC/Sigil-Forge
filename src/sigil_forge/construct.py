@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from sigil_forge.artifact_root import build_sigil_root
+from sigil_forge.choices import CAPSULE_PROOFS, FORGE_MODES, PROOF_MODES
+from sigil_forge.channels import ChannelStatus, channel_status, merge_channels
 from sigil_forge.commitment import commit_intent, public_commitment
 from sigil_forge.crypto_payload import seal_intent
 from sigil_forge.forge_core import ForgeConfig, compute_forge
@@ -19,13 +21,17 @@ from sigil_forge.forge_manifest import (
     write_manifest,
     write_private_manifest,
 )
+from sigil_forge.fuse import Layout
 from sigil_forge.phonetic import build_phonetic_artifact
 from sigil_forge.intent_capsule import build_capsule, ciphertext_digest
 from sigil_forge.normalize import normalize_intent
 from sigil_forge.ontology import assert_not_entity_seal_request, default_packet_ontology
+from sigil_forge.packet import SCHEMA_VERSION as SCHEMA_VERSION
 from sigil_forge.packet import build_packet, validate_packet, write_packet_files
 from sigil_forge.paths import (
     default_out_dir,
+    file_digest,
+    forge_version,
     ensure_private_dir,
     make_run_id,
     run_dir as make_run_dir,
@@ -33,10 +39,9 @@ from sigil_forge.paths import (
     write_private_text,
 )
 from sigil_forge.safety import check_intent
-from sigil_forge.stego_png import embed_lsb, pack_payload
+from sigil_forge.stego_png import embed_lsb, embed_lsb_rgb, pack_payload
 from sigil_forge.stego_svg import embed as stego_svg_embed
 from sigil_forge.svg_export import layout_to_svg
-from sigil_forge.wallpaper.seed import file_sha256
 
 # Env passphrase avoids argv exposure (process list / shell history).
 PASSPHRASE_ENV = "SIGIL_FORGE_PASSPHRASE"
@@ -51,37 +56,11 @@ def resolve_passphrase(explicit: str | None = None) -> str | None:
         return env
     return None
 
-SCHEMA_VERSION = "1.2"
-
-_CHANNEL_ORDER = (
-    "spare_monogram",
-    "kamea_path",
-    "kamea_square_choice",
-    "bind_runes",
-    "rose_cross_path",
-    "planetary_seal",
-    "intent_digest",
-    "intent_commitment",
-    "optional_ciphertext",
-    "svg_metadata",
-    "path_epsilon",
-    "path_order",
-    "metric_quantize",
-    "png_lsb",
-    "gen_seed",
-    "phonetic_sigil",
-)
-
-
 def _final_proof_path(final_dir: Path, staged: str | None) -> str | None:
     """Where a proof file will live once the run is promoted out of staging."""
     if not staged:
         return None
     return str(final_dir / "proofs" / Path(staged).name)
-
-
-def _ch(cid: str, status: str, detail: str) -> dict[str, str]:
-    return {"id": cid, "status": status, "detail": detail}
 
 
 # Phrase-scan threshold: short normalized intents skip substring scan (stego
@@ -104,96 +83,71 @@ def _assert_svg_privacy(svg: str, *, normalized: str, spare: str) -> None:
         raise RuntimeError("public SVG leaked spare letters")
 
 
-def _merge_channels(
-    craft: list[dict[str, str]],
-    stego: list[dict[str, str]],
-    extras: list[dict[str, str]],
-) -> list[dict[str, str]]:
-    by_id: dict[str, dict[str, str]] = {}
-    for c in craft + stego + extras:
-        by_id[c["id"]] = c
-    ordered = [by_id[i] for i in _CHANNEL_ORDER if i in by_id]
-    # Any unexpected ids after known order
-    for cid, c in by_id.items():
-        if cid not in _CHANNEL_ORDER:
-            ordered.append(c)
-    return ordered
-
-
 def _try_png_lsb(
-    svg: str,
-    digest_hex: str,
-    out_png: Path,
-    *,
-    monogram_points: list[tuple[float, float]] | None = None,
-    kamea_points: list[tuple[float, float]] | None = None,
-) -> tuple[str | None, dict[str, str]]:
-    """Rasterize + LSB embed when possible; else skip with reason.
+    svg: str, digest_hex: str, out_png: Path, layout: Layout,
+) -> tuple[str | None, ChannelStatus]:
+    """Prefer all visible layers, retaining primary geometry and SVG fallbacks."""
+    payload = pack_payload(bytes.fromhex(digest_hex))
+    strokes = layout.planetary_seal_strokes or (
+        [layout.planetary_seal_path] if layout.planetary_seal_path else None
+    )
 
-    Prefer stdlib layout raster (filter-0 RGB, always LSB-compatible). Fall
-    back to optional SVG backends, re-encoding when needed.
+    def pixels(*, full: bool) -> tuple[int, int, bytes]:
+        from sigil_forge.layout_raster import DEFAULT_SIZE, layout_to_rgb
 
-    Public PNG payload is digest-only (``pack_payload(digest)``). Full seal
-    blob stays in the local forge packet.
-    """
-    png_bytes: bytes | None = None
-    source = "none"
+        rgb = layout_to_rgb(
+            layout.monogram_points,
+            layout.kamea_points,
+            bind_polylines=layout.bind_polylines if full else None,
+            rose_points=layout.rose_points if full else None,
+            planetary_seal_strokes=strokes if full else None,
+        )
+        return DEFAULT_SIZE, DEFAULT_SIZE, rgb
 
-    # 1. Stdlib layout geometry → filter-0 RGB PNG (Hermes offline default)
-    if monogram_points is not None or kamea_points is not None:
+    if layout.bind_polylines or layout.rose_points or strokes:
         try:
-            from sigil_forge.layout_raster import layout_to_png_bytes
-
-            png_bytes = layout_to_png_bytes(
-                monogram_points or [],
-                kamea_points or [],
+            data = embed_lsb_rgb(*pixels(full=True), payload)
+        except Exception:
+            # An unavailable optional layer must leave primary geometry usable.
+            pass
+        else:
+            out_png.write_bytes(data)
+            return str(out_png), channel_status(
+                "png_lsb", "applied", "LSB digest-only via layout_raster+bind+rose+seal"
             )
-            source = "layout_raster"
-        except Exception:  # noqa: BLE001
-            png_bytes = None
 
-    # 2. Optional SVG raster backends
-    if not png_bytes:
+    try:
+        primary = pixels(full=False)
+    except Exception:
         try:
             from sigil_forge.raster_svg import svg_to_png_bytes
 
-            png_bytes = svg_to_png_bytes(svg)
-            source = "svg_backend" if png_bytes else "none"
-        except Exception as exc:  # noqa: BLE001
-            return None, _ch("png_lsb", "skipped", f"raster_error: {exc}")
-
-    if not png_bytes:
-        return None, _ch("png_lsb", "skipped", "no_raster_backend")
-
-    # If backend PNG is not filter-0 RGB, re-encode via layout when available
-    digest_raw = bytes.fromhex(digest_hex)
-    payload = pack_payload(digest_raw)
-    try:
-        stego_png = embed_lsb(png_bytes, payload)
-    except Exception:
-        # Retry with pure layout raster if external PNG was incompatible
-        if source != "layout_raster" and (
-            monogram_points is not None or kamea_points is not None
-        ):
+            backend = svg_to_png_bytes(svg)
+        except Exception as exc:
+            return None, channel_status("png_lsb", "skipped", f"raster_error: {exc}")
+        if not backend:
+            return None, channel_status("png_lsb", "skipped", "no_raster_backend")
+        try:
+            data = embed_lsb(backend, payload)
+            source = "svg_backend"
+        except Exception:
+            # An SVG backend can return a PNG outside our supported RGB subset.
             try:
-                from sigil_forge.layout_raster import layout_to_png_bytes
-
-                png_bytes = layout_to_png_bytes(
-                    monogram_points or [],
-                    kamea_points or [],
-                )
-                stego_png = embed_lsb(png_bytes, payload)
+                data = embed_lsb_rgb(*pixels(full=False), payload)
                 source = "layout_raster_retry"
-            except Exception as exc:  # noqa: BLE001
-                return None, _ch("png_lsb", "skipped", f"embed_failed: {exc}")
-        else:
-            return None, _ch("png_lsb", "skipped", "embed_failed: incompatible_png")
+            except Exception as exc:
+                return None, channel_status("png_lsb", "skipped", f"embed_failed: {exc}")
 
-    out_png.write_bytes(stego_png)
-    return str(out_png), _ch(
-        "png_lsb",
-        "applied",
-        f"LSB digest-only {len(payload)} bytes via {source}",
+    else:
+        try:
+            data = embed_lsb_rgb(*primary, payload)
+            source = "layout_raster"
+        except Exception:
+            return None, channel_status("png_lsb", "skipped", "embed_failed: incompatible_png")
+
+    out_png.write_bytes(data)
+    return str(out_png), channel_status(
+        "png_lsb", "applied", f"LSB digest-only {len(payload)} bytes via {source}"
     )
 
 
@@ -228,11 +182,11 @@ def run(
 
     Returns the forge-packet dict. Raises ValueError on harmful/empty intent.
     """
-    if mode not in ("creative", "practice"):
+    if mode not in FORGE_MODES:
         raise ValueError(f"mode must be 'creative' or 'practice', got {mode!r}")
 
     proof_mode = (proof or "none").strip().lower()
-    if proof_mode not in ("none", "commitment", "zk-knowledge", "zk-forge"):
+    if proof_mode not in PROOF_MODES:
         raise ValueError(f"unsupported proof mode: {proof!r}")
     # zk-forge: optional risc0/zkVM adapter; skips when toolchain/guest absent
 
@@ -242,7 +196,7 @@ def run(
             "seal_packet=True requires passphrase "
             f"(--passphrase or ${PASSPHRASE_ENV})"
         )
-    if proof_mode in ("commitment", "zk-knowledge") and not passphrase:
+    if proof_mode in CAPSULE_PROOFS and not passphrase:
         # Both modes seal a capsule. zk-knowledge used to forge anyway and
         # record the failure only inside the packet, with exit code 0.
         raise ValueError(
@@ -286,7 +240,7 @@ def run(
         kdf_arg = "auto"
     prefer_for_seal = prefer_argon2 or (kdf_arg in ("auto", "argon2id") if kdf_arg else False)
 
-    craft_channels: list[dict[str, str]] = []
+    craft_channels: list[ChannelStatus] = []
     sealed_blob: dict[str, Any] | None = None
 
     # --- optional ciphertext (local packet only; not embedded in public PNG) ---
@@ -298,7 +252,7 @@ def run(
             kdf=kdf_arg,
         )
         craft_channels.append(
-            _ch(
+            channel_status(
                 "optional_ciphertext",
                 "applied",
                 f"aes-256-gcm kdf={sealed_blob.get('kdf')} "
@@ -319,7 +273,7 @@ def run(
             crypto["argon2"] = sealed_blob["argon2"]
     else:
         craft_channels.append(
-            _ch("optional_ciphertext", "skipped", "no_passphrase")
+            channel_status("optional_ciphertext", "skipped", "no_passphrase")
         )
         crypto = {
             "algorithm": "none",
@@ -328,10 +282,10 @@ def run(
         }
 
     craft_channels.append(
-        _ch("intent_digest", "applied", f"sha256 hex len={len(digest)}")
+        channel_status("intent_digest", "applied", f"sha256 hex len={len(digest)}")
     )
     craft_channels.append(
-        _ch(
+        channel_status(
             "intent_commitment",
             "applied",
             f"scheme={commitment_rec['scheme']} (nonce private)",
@@ -340,7 +294,7 @@ def run(
 
     if layout.monogram_points:
         craft_channels.append(
-            _ch(
+            channel_status(
                 "spare_monogram",
                 "applied",
                 f"letters={len(spare)} points={len(layout.monogram_points)}",
@@ -348,12 +302,12 @@ def run(
         )
     else:
         craft_channels.append(
-            _ch("spare_monogram", "skipped", "no_letters_after_reduction")
+            channel_status("spare_monogram", "skipped", "no_letters_after_reduction")
         )
 
     if layout.kamea_points:
         craft_channels.append(
-            _ch(
+            channel_status(
                 "kamea_path",
                 "applied",
                 f"planet={square_name} points={len(layout.kamea_points)}",
@@ -361,12 +315,12 @@ def run(
         )
     else:
         craft_channels.append(
-            _ch("kamea_path", "skipped", "no_path_points")
+            channel_status("kamea_path", "skipped", "no_path_points")
         )
 
     choice_src = "operator_override" if square else "digest_mod"
     craft_channels.append(
-        _ch(
+        channel_status(
             "kamea_square_choice",
             "applied",
             f"planet={square_name} order={order} via={choice_src}",
@@ -376,7 +330,7 @@ def run(
     # Bind-runes + Rose Cross expansion craft channels
     if layout.bind_polylines and layout.bind_runes:
         craft_channels.append(
-            _ch(
+            channel_status(
                 "bind_runes",
                 "applied",
                 f"runes={len(layout.bind_runes)} strokes={len(layout.bind_polylines)}",
@@ -384,12 +338,12 @@ def run(
         )
     else:
         craft_channels.append(
-            _ch("bind_runes", "skipped", "no_runes_after_mapping")
+            channel_status("bind_runes", "skipped", "no_runes_after_mapping")
         )
 
     if layout.rose_points and len(layout.rose_points) >= 1:
         craft_channels.append(
-            _ch(
+            channel_status(
                 "rose_cross_path",
                 "applied",
                 f"hebrew_petals={len(layout.rose_slots)} points={len(layout.rose_points)}",
@@ -397,12 +351,12 @@ def run(
         )
     else:
         craft_channels.append(
-            _ch("rose_cross_path", "skipped", "no_rose_path_points")
+            channel_status("rose_cross_path", "skipped", "no_rose_path_points")
         )
 
     if planetary_seal and layout.planetary_seal_path:
         craft_channels.append(
-            _ch(
+            channel_status(
                 "planetary_seal",
                 "applied",
                 f"kind={planetary_seal_kind} planet={square_name} "
@@ -411,7 +365,7 @@ def run(
         )
     else:
         craft_channels.append(
-            _ch(
+            channel_status(
                 "planetary_seal",
                 "skipped",
                 "not_requested" if not planetary_seal else "empty_seal",
@@ -461,52 +415,18 @@ def run(
             pass
         raise
 
+    promoted = False
     pending_receipt: dict[str, Any] | None = None
     try:
         svg_path = staging / "glyph.svg"
         svg_path.write_text(stego_svg, encoding="utf-8")
 
-        # Prefer layout raster including bind/rose geometry
         png_path_str, png_channel = _try_png_lsb(
-            stego_svg,
-            digest,
-            staging / "glyph.png",
-            monogram_points=list(layout.monogram_points),
-            kamea_points=list(layout.kamea_points),
+            stego_svg, digest, staging / "glyph.png", layout
         )
-        # Re-apply with full layout if simple mono/kamea path was used
-        if png_path_str and (
-            layout.bind_polylines
-            or layout.rose_points
-            or layout.planetary_seal_strokes
-            or layout.planetary_seal_path
-        ):
-            try:
-                from sigil_forge.layout_raster import layout_to_png_bytes
-                from sigil_forge.stego_png import embed_lsb, pack_payload as _pack
-
-                seal_strokes = layout.planetary_seal_strokes or (
-                    [layout.planetary_seal_path] if layout.planetary_seal_path else None
-                )
-                full_png = layout_to_png_bytes(
-                    layout.monogram_points,
-                    layout.kamea_points,
-                    bind_polylines=layout.bind_polylines,
-                    rose_points=layout.rose_points,
-                    planetary_seal_strokes=seal_strokes,
-                )
-                stego_full = embed_lsb(full_png, _pack(bytes.fromhex(digest)))
-                (staging / "glyph.png").write_bytes(stego_full)
-                png_channel = _ch(
-                    "png_lsb",
-                    "applied",
-                    "LSB digest-only via layout_raster+bind+rose+seal",
-                )
-            except Exception:  # noqa: BLE001
-                pass
 
         # Optional geometry-locked AI polish prompt (no image API)
-        gen_seed_channel = _ch("gen_seed", "skipped", "no_ai_polish")
+        gen_seed_channel = channel_status("gen_seed", "skipped", "no_ai_polish")
         polish_path_final: str | None = None
         if write_polish:
             import json as _json
@@ -530,7 +450,7 @@ def run(
                 _json.dumps(polish_pkg, indent=2, sort_keys=True) + "\n",
                 encoding="utf-8",
             )
-            gen_seed_channel = _ch(
+            gen_seed_channel = channel_status(
                 "gen_seed",
                 "applied",
                 f"seed={polish_pkg['seed']} polish_prompt.json",
@@ -552,7 +472,7 @@ def run(
             spare_seed_final = str(final_dir / "spare-seed.json")
 
         # Phonetic / mantric carrier (JSON only)
-        phonetic_channel = _ch("phonetic_sigil", "skipped", "not_requested")
+        phonetic_channel = channel_status("phonetic_sigil", "skipped", "not_requested")
         phonetic_final: str | None = None
         if phonetic or spare_mode == "phonetic_mantric":
             import json as _json
@@ -564,7 +484,7 @@ def run(
             ph_path = staging / "phoneme-sequence.json"
             write_private_text(ph_path, _json.dumps(ph, indent=2, sort_keys=True) + "\n")
             phonetic_final = str(final_dir / "phoneme-sequence.json")
-            phonetic_channel = _ch(
+            phonetic_channel = channel_status(
                 "phonetic_sigil",
                 "applied",
                 f"tokens={len(ph.get('phoneme_sequence') or [])}",
@@ -572,7 +492,7 @@ def run(
 
         extras = [png_channel, gen_seed_channel, phonetic_channel]
 
-        channels = _merge_channels(craft_channels, list(stego_channels), extras)
+        channels = merge_channels(craft_channels, stego_channels, extras)
 
         kprov = layout.kamea_provenance or {}
         methods = {
@@ -676,12 +596,9 @@ def run(
         include_normalized = not seal_packet
 
         # --- Proof of Intent: glyph digest, forge-manifest, Merkle root, capsule ---
-        version = "0.0.0"
-        vpath = skill_root() / "VERSION"
-        if vpath.is_file():
-            version = vpath.read_text(encoding="utf-8").strip() or version
+        version = forge_version()
 
-        glyph_digest = file_sha256(str(staging / "glyph.svg"))
+        glyph_digest = file_digest(str(staging / "glyph.svg"))
         pub_commit = public_commitment(commitment_rec)
         # Private detail first; the public manifest names it by digest only.
         method_manifest = build_method_manifest(
@@ -762,7 +679,7 @@ def run(
                 )
             png_path = staging / "glyph.png"
             if png_path.is_file():
-                from sigil_forge.stego_png import embed_lsb_rgb, read_rgb_png
+                from sigil_forge.stego_png import read_rgb_png
 
                 raw_png = png_path.read_bytes()
                 w, h, rgb = read_rgb_png(raw_png)
@@ -818,7 +735,7 @@ def run(
             "status": "skipped",
             "detail": "proof mode none",
         }
-        if proof_mode in ("commitment", "zk-knowledge") and passphrase and capsule:
+        if proof_mode in CAPSULE_PROOFS and passphrase and capsule:
             proofs_dir = staging / "proofs"
             proofs_dir.mkdir(parents=True, exist_ok=True)
             public_inputs = {
@@ -943,10 +860,6 @@ def run(
         if write_receipt:
             from sigil_forge.receipt import build_run_receipt, write_receipt_file
 
-            version = "0.0.0"
-            vpath = skill_root() / "VERSION"
-            if vpath.is_file():
-                version = vpath.read_text(encoding="utf-8").strip() or version
             # verify_ok filled after promote when caller re-verifies; leave None
             receipt = build_run_receipt(packet, skill_version=version, verify_ok=None)
             write_receipt_file(receipt, staging / "run-receipt.json")
@@ -970,10 +883,10 @@ def run(
                 append_receipt_log(pending_receipt)
             except OSError:
                 pass
-        staging = None  # ownership transferred
+        promoted = True
         return packet
     finally:
-        if staging is not None and staging.exists():
+        if not promoted and staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
             try:
                 os.rmdir(final_dir)  # release the claim; only ever empty here

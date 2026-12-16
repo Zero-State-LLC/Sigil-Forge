@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 
+from sigil_forge.paths import file_digest
+
 
 def wallpaper_seed(
     *,
@@ -22,14 +24,10 @@ def wallpaper_seed(
 
 
 def file_sha256(path_or_bytes: str | bytes) -> str:
-    h = hashlib.sha256()
+    """Preserve the seed API where bytes mean content and a string means a path."""
     if isinstance(path_or_bytes, bytes):
-        h.update(path_or_bytes)
-    else:
-        with open(path_or_bytes, "rb") as fh:
-            for chunk in iter(lambda: fh.read(65536), b""):
-                h.update(chunk)
-    return h.hexdigest()
+        return hashlib.sha256(path_or_bytes).hexdigest()
+    return file_digest(path_or_bytes)
 
 
 def wallpaper_payload(
