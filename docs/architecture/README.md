@@ -5,7 +5,7 @@ The August design describes the first packet-focused release. The current produc
 
 | Area | Owner and entry point | Data, lifetime and boundaries |
 |---|---|---|
-| Operator interaction | `cli.main`, `wizard` step runner | Script, module and console entry points converge on the CLI. Wizard sessions persist cleaned answers. Public help, machine JSON, stderr and exit codes are contracts. The host owns conversation. |
+| Operator interaction | `cli.main`, `wizard` step runner | Script, module and console entry points converge on the CLI. `choices` supplies ordered values to parsers and validators. `validate_hermes_skill` owns the agent contract limits. Wizard sessions persist cleaned answers. Public help, machine JSON, stderr and exit codes are contracts. The host owns conversation. |
 | Eligibility | `normalize.normalize_intent`, `safety.check_intent`, `ontology`, `policy_lint` | Gate construction before writing. Tone, refusal, exclusion and efficacy checks have different responsibilities. |
 | Glyph | `forge_core.compute_forge` → `fuse.build_layout` | Config and normalized intent produce deterministic geometry. `spare`, `kamea`, `rose_cross`, `bind_runes`, `phonetic` retain their distinct methods. `planetary_seals` selects plates, names or reconstructions. `planetary_corpus` and `plate_strokes` cache read-only reference data per process. |
 | Assembly | `construct.run`, `channels.merge_channels`, `packet.build_packet` | Claim a new run directory, stage files, validate, promote, then log the receipt. A failed construction owns only its staging area and its empty claim. |
@@ -34,6 +34,7 @@ Run `python tests/test_architecture.py` to print every engine module with its ou
 
 ```text
 scripts / console / __main__ -> cli
+cli + wizard + validators -> choices
 cli -> wizard -> construct -> forge_core -> fuse -> craft methods
 cli -> storyboard -> construct
 construct -> channels / packet / receipt / proofs / manifests / artifact_root
@@ -43,4 +44,4 @@ verify + inspect_artifact + png_stats -> stego_envelope
 file consumers -> paths (local digests) or safe_io (bounded untrusted reads)
 ```
 
-The original 66 modules had 165 direct edges, with a two-way import between the wire dispatcher and wallpaper vault. The first batch added a neutral report owner. The second removed the cycle. The core no longer imports wallpaper.
+The original 66 modules had 165 direct edges, with a two-way import between the wire dispatcher and wallpaper vault. The first batch added a neutral report owner. The second removed the cycle. The core no longer imports wallpaper. After the choices migration the graph has 68 modules, 184 direct edges and no cycles. The additional leaf makes the operator vocabulary explicit.

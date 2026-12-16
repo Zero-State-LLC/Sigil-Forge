@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from sigil_forge.artifact_root import merkle_root
+from sigil_forge.choices import FORGE_MODES as FORGE_MODES
 from sigil_forge.safe_io import read_regular
 
 PUBLIC_SCHEMA_VERSION = "2.0.0"
@@ -71,7 +72,6 @@ PUBLIC_KEYS = frozenset(
         "output", "construction",
     }
 )
-FORGE_MODES = ("creative", "practice")
 CHANNEL_STATUSES = ("applied", "skipped", "private")
 # Channels drawn from the intent's letters. Whether one applied can depend on
 # the letters themselves (an intent with no consonants has no monogram), so

@@ -7,8 +7,11 @@
 | Closed | Envelope dependency cycle | ADR 003. Engine imports are acyclic. Both payload length probes now use the wire owner. |
 | Closed | Data identity | ADR 003. One file streaming loop, one spec digest, one artifact version lookup and byte-derived domain labels. |
 | Closed | Geometry | ADR 004. Shared lookup, traversal and one initial render. Missing-cell policies, clipping and glow stay local. |
-| High | Operator choices and diagnostics | Compare wizard and argparse lists to the actual profiles. Check and doctor repeat frontmatter reporting. Different commands intentionally expose different subsets. |
-| Review | Inert test clause | `tests/test_paths.py` includes an always-true disjunction before a live assertion. Track it locally for the owner. No issue or other external message was authorized. |
+| Closed | Operator choices and diagnostics | ADR 005. Help, wizard, validation order, descriptions and both diagnostic aliases are covered. |
+| Closed | Inert path assertion | The always-true disjunction is gone. Hiding the actual script now fails the check, even when the source package is present. |
+| Blocked on native Windows | Release round trip and rebuilt storyboard fixture | The version rewrite of an LF checkout changes bytes on Windows. The original rebuilt-sheet fixture also assumes POSIX text handling. Both Windows checks stopped after the second failure. Both Linux checks passed. Preserve the existing assertions. No release writer was changed. |
+
+The two portability defects are recorded locally for the owner. No external issue was authorized. A complete native Windows test matrix would also need POSIX-specific process and permission expectations addressed.
 
 ## Owner decisions outside this refactor
 

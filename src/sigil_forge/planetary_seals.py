@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from sigil_forge.choices import GEOMETRY_MODES as GEOMETRY_MODES
 from sigil_forge.kamea import (
     KAMEA_SQUARES,
     PLANET_ORDER,
@@ -25,9 +26,6 @@ from sigil_forge.kamea import (
 )
 from sigil_forge.planetary_corpus import entity_name_for_path, load_corpus, role_entry
 from sigil_forge.plate_strokes import flatten_primary, resolve_plate_entry
-
-
-GEOMETRY_MODES = ("auto", "plate", "name_on_kamea", "reconstruction")
 
 
 @dataclass

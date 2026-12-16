@@ -14,16 +14,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-# Stable Chaldean order: Saturn 3 … Luna 9
-PLANET_ORDER: tuple[str, ...] = (
-    "saturn",
-    "jupiter",
-    "mars",
-    "sol",
-    "venus",
-    "mercury",
-    "luna",
-)
+from sigil_forge.choices import KAMEA_ENCODINGS as KAMEA_ENCODINGS, PLANET_ORDER as PLANET_ORDER
 
 KAMEA_SQUARES: dict[str, list[list[int]]] = {
     "saturn": [
@@ -440,13 +431,6 @@ def encode_hebrew_gematria(
     if not reduced:
         raise ValueError("NOT_COMPUTABLE: no numeric values after hebrew gematria")
     return original, reduced, ops, notes, translit
-
-
-KAMEA_ENCODINGS: dict[str, str] = {
-    "hebrew_gematria": "Hebrew letter gematria + reduction into square (historical default for name paths)",
-    "latin_extended": "Latin A=1..Z=26 with reduction into square (modern adaptation)",
-    "latin_mod9_v1": "Legacy 1–9 digital mapping (compatibility; not full Agrippan fidelity)",
-}
 
 
 def plot_path(letters: list[str], square_name: str) -> list[tuple[float, float]]:

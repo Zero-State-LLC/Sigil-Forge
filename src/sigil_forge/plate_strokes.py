@@ -16,17 +16,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from sigil_forge.choices import SEAL_KINDS
 from sigil_forge.kamea import KAMEA_SQUARES, cell_centers, square_order
 from sigil_forge.paths import skill_root
 
 PLATE_REL = Path("references") / "planetary-plate-strokes.json"
 PLATE_CORPUS_ID = "planetary_plate_strokes_v1"
 
-KIND_ROLE = {
-    "traditional_seal": "traditional_seal",
-    "intelligence_character": "intelligence_character",
-    "spirit_character": "spirit_character",
-}
+KIND_ROLE = {kind: kind for kind in SEAL_KINDS}
 
 
 @lru_cache(maxsize=1)

@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from sigil_forge.choices import FORGE_MODES
 from sigil_forge.paths import write_private_text
 from sigil_forge.policy_lint import assert_no_efficacy
 
@@ -62,7 +63,7 @@ def structural_check(packet: dict[str, Any]) -> list[str]:
                         errors.append(f"channels[{i}] missing {k}")
                 if ch.get("status") not in (None, "applied", "skipped"):
                     errors.append(f"channels[{i}] bad status: {ch.get('status')!r}")
-    if "mode" in packet and packet["mode"] not in ("creative", "practice"):
+    if "mode" in packet and packet["mode"] not in FORGE_MODES:
         errors.append(f"bad mode: {packet['mode']!r}")
     return errors
 

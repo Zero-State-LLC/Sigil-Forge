@@ -24,12 +24,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from sigil_forge import choices
+from sigil_forge.choices import WIZARD_PATHS as PATHS
+from sigil_forge.ontology import SPARE_MODES
 from sigil_forge.paths import default_session_dir, ensure_private_dir, write_private_text
 from sigil_forge.policy_lint import detect_authority_seal_request
 from sigil_forge.safety import check_intent
 
 WIZARD_VERSION = "2.1.0"
-PATHS = ("quick", "full")
 
 # Ordered interview steps for Hermes agents and interactive CLI.
 STEPS: list[dict[str, Any]] = [
@@ -49,7 +51,7 @@ STEPS: list[dict[str, Any]] = [
         ),
         "why": "The intent is the only semantic input; everything else is craft encoding.",
         "skip_ok": False,
-        "paths": ["quick", "full"],
+        "paths": list(PATHS),
     },
     {
         "id": "mode",
@@ -58,7 +60,7 @@ STEPS: list[dict[str, Any]] = [
             "(practitioner tone, still no efficacy claims)."
         ),
         "type": "choice",
-        "choices": ["creative", "practice"],
+        "choices": list(choices.FORGE_MODES),
         "default": "creative",
         "help": (
             "Creative = journaling/habit cue language. Practice = personal-use "
@@ -66,7 +68,7 @@ STEPS: list[dict[str, Any]] = [
         ),
         "why": "Tone only — never changes digests or channels.",
         "skip_ok": True,
-        "paths": ["quick", "full"],
+        "paths": list(PATHS),
     },
     {
         "id": "kamea_encoding",
@@ -75,7 +77,7 @@ STEPS: list[dict[str, Any]] = [
             "latin_extended, or latin_mod9_v1 (compatibility)."
         ),
         "type": "choice",
-        "choices": ["hebrew_gematria", "latin_extended", "latin_mod9_v1"],
+        "choices": list(choices.KAMEA_ENCODINGS),
         "default": "hebrew_gematria",
         "help": (
             "hebrew_gematria maps letters via Hebrew values (best fidelity for names). "
@@ -90,16 +92,7 @@ STEPS: list[dict[str, Any]] = [
         "id": "square",
         "prompt": "Planetary kamea square (auto = digest-derived), or saturn..luna.",
         "type": "choice",
-        "choices": [
-            "auto",
-            "saturn",
-            "jupiter",
-            "mars",
-            "sol",
-            "venus",
-            "mercury",
-            "luna",
-        ],
+        "choices": ["auto", *choices.PLANET_ORDER],
         "default": "auto",
         "help": (
             "auto picks a square from the intent digest. Override when you want a "
@@ -116,12 +109,7 @@ STEPS: list[dict[str, Any]] = [
             "none, traditional_seal, intelligence_character, or spirit_character."
         ),
         "type": "choice",
-        "choices": [
-            "none",
-            "traditional_seal",
-            "intelligence_character",
-            "spirit_character",
-        ],
+        "choices": ["none", *choices.SEAL_KINDS],
         "default": "none",
         "help": (
             "none = skip. traditional_seal = successive path on the kamea (+ plate frame). "
@@ -139,7 +127,7 @@ STEPS: list[dict[str, Any]] = [
             "plate, name_on_kamea, or reconstruction."
         ),
         "type": "choice",
-        "choices": ["auto", "plate", "name_on_kamea", "reconstruction"],
+        "choices": list(choices.GEOMETRY_MODES),
         "default": "auto",
         "help": (
             "plate = multi-stroke scholarly digitizations (default). "
@@ -155,14 +143,7 @@ STEPS: list[dict[str, Any]] = [
         "id": "spare_mode",
         "prompt": "Spare family mode for intent compression.",
         "type": "choice",
-        "choices": [
-            "letter_monogram",
-            "pictorial",
-            "automatic_form",
-            "alphabet_of_desire",
-            "phonetic_mantric",
-            "hybrid",
-        ],
+        "choices": list(SPARE_MODES),
         "default": "letter_monogram",
         "help": (
             "letter_monogram is the only fully geometry-computable default. "
@@ -207,36 +188,30 @@ STEPS: list[dict[str, Any]] = [
         ),
         "why": "Presentation carrier — optional.",
         "skip_ok": True,
-        "paths": ["quick", "full"],
+        "paths": list(PATHS),
     },
     {
         "id": "wp_surface",
         "prompt": "Wallpaper surface (if wallpaper=yes).",
         "type": "choice",
-        "choices": [
-            "phone_lock",
-            "phone_home",
-            "tablet",
-            "desktop",
-            "desktop_ultrawide",
-        ],
+        "choices": list(choices.SURFACES),
         "default": "phone_lock",
         "help": "Device canvas + safe zones (clock/icons).",
         "why": "Layout is surface-aware, not a naive crop.",
         "skip_ok": True,
-        "paths": ["quick", "full"],
+        "paths": list(PATHS),
         "when": {"wallpaper": True},
     },
     {
         "id": "wp_mode",
         "prompt": "Wallpaper presentation mode.",
         "type": "choice",
-        "choices": ["stealth", "ambient", "focus", "ritual", "immersive"],
+        "choices": list(choices.WALLPAPER_MODES),
         "default": "focus",
         "help": "Controls glyph opacity/scale emphasis (stealth quieter, immersive stronger).",
         "why": "Presentation intensity only.",
         "skip_ok": True,
-        "paths": ["quick", "full"],
+        "paths": list(PATHS),
         "when": {"wallpaper": True},
     },
     {
@@ -247,7 +222,7 @@ STEPS: list[dict[str, Any]] = [
         "help": "Atmosphere bias for procedural/AI background (saturnine, jovian, mercurial, …).",
         "why": "Background mood — not the glyph geometry.",
         "skip_ok": True,
-        "paths": ["quick", "full"],
+        "paths": list(PATHS),
         "when": {"wallpaper": True},
     },
     {
@@ -270,7 +245,7 @@ STEPS: list[dict[str, Any]] = [
             "commitment = sealed capsule; zk-knowledge = optional Noir + local attestation)"
         ),
         "type": "choice",
-        "choices": ["none", "commitment", "zk-knowledge", "zk-forge"],
+        "choices": list(choices.PROOF_MODES),
         "default": "none",
         "help": (
             "Provenance only — not efficacy. commitment/zk-knowledge need "
@@ -285,7 +260,7 @@ STEPS: list[dict[str, Any]] = [
         "id": "kdf",
         "prompt": "Key derivation for seal/capsule (auto prefers Argon2id when installed).",
         "type": "choice",
-        "choices": ["auto", "argon2id", "pbkdf2-sha256"],
+        "choices": list(choices.KDF_CHOICES),
         "default": "auto",
         "help": "auto → Argon2id if argon2-cffi present, else PBKDF2. Offline-safe either way.",
         "why": "Seal strength policy; does not change glyph geometry.",
@@ -449,7 +424,7 @@ def _step_active(step: dict[str, Any], answers: dict[str, Any]) -> bool:
         if k == "_poi_or_seal":
             seal = _coerce_bool(answers.get("seal_packet"))
             proof = (answers.get("proof") or "none").strip().lower()
-            needs = seal or proof in ("commitment", "zk-knowledge")
+            needs = seal or proof in choices.CAPSULE_PROOFS
             if need and not needs:
                 return False
             if not need and needs:
@@ -681,10 +656,10 @@ def answers_to_construct_kwargs(answers: dict[str, Any]) -> dict[str, Any]:
     planetary = seal_kind != "none"
     square = answers.get("square") or "auto"
     proof = (answers.get("proof") or "none").strip().lower()
-    if proof not in ("none", "commitment", "zk-knowledge", "zk-forge"):
+    if proof not in choices.PROOF_MODES:
         proof = "none"
     kdf = (answers.get("kdf") or "auto").strip().lower()
-    if kdf not in ("auto", "argon2id", "pbkdf2-sha256"):
+    if kdf not in choices.KDF_CHOICES:
         kdf = "auto"
     kwargs: dict[str, Any] = {
         "mode": answers.get("mode") or "creative",
@@ -727,10 +702,7 @@ def apply_answers(
     intent = mapped["intent"]
     ck = mapped["construct"]
     proof_mode = (ck.get("proof") or "none").strip().lower()
-    needs_pass = bool(ck.get("seal_packet")) or proof_mode in (
-        "commitment",
-        "zk-knowledge",
-    )
+    needs_pass = bool(ck.get("seal_packet")) or proof_mode in choices.CAPSULE_PROOFS
     if needs_pass:
         pp = resolve_passphrase(passphrase)
         if not pp:
@@ -818,7 +790,7 @@ def apply_answers(
             "python3 scripts/sigil_forge.py open --capsule "
             f"{result['intent_capsule']} --json"
         )
-    if result.get("run_dir") and proof_mode in ("commitment", "zk-knowledge"):
+    if result.get("run_dir") and proof_mode in choices.CAPSULE_PROOFS:
         result["next"].append(
             f"python3 scripts/sigil_forge.py verify-proof {result['run_dir']}"
         )

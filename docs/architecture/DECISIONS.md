@@ -29,3 +29,9 @@ A first-match scan per point and an index per path both preserved the matrix of 
 An opaque/alpha drawing function was faster for some layouts. Its opaque branch changed handling of fractional color inputs on the wallpaper path. The inclusive iterator keeps integer traversal in `layout_raster` and keeps compositing, opacity, clipping and glow local. Layout fill repeats one RGB triplet. No new drawing layer was needed.
 
 The original constructor rendered primary geometry to PNG, decoded it, embedded a digest and overwrote that file with a second render when auxiliary geometry existed. The chosen path embeds directly into all available RGB layers once. It retries primary geometry and the optional SVG backend on failure. The later SF11 rebind is still required because the root only exists after the manifests are built. The unused private color function and SVG bit lookup table had no consumers and were removed.
+
+## 005 · Keep option values available during diagnostics
+
+A lazy parser loaded method-specific choices after looking at the command line. It passed the targeted suite but interpreted `-- construct --help` differently from argparse. A small dependency-free `choices` module removes that second interpretation. Its tuples supply the CLI, validators and wizard. The latter copies lists into its public interview format. Imports of the old constants in the method and profile modules remain valid. The existing ontology owns Spare modes. Complete metadata, styling, free-form inputs and per-command defaults stay with their consumers.
+
+Both health commands need the same ordered fields, aliases and error messages. The validator owns the existing description limit. A local helper projects its result for both commands. Their different checks of assets, live construction and installed providers stay separate. No runtime frontmatter, policy, schema or release setting changed.

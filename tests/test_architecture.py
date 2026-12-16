@@ -173,6 +173,36 @@ def test_only_layout_raster_walks_lines():
     assert owners == ["layout_raster.py"]
 
 
+def test_shared_choices_remain_independent_and_are_not_redeclared():
+    from sigil_forge import choices
+    from sigil_forge.ontology import SPARE_MODES
+
+    assert not engine_dependencies()["sigil_forge.choices"]
+    catalogs = {
+        tuple(value) for name, value in vars(choices).items()
+        if name.isupper() and isinstance(value, (tuple, dict))
+    }
+    catalogs.update({tuple(SPARE_MODES), ("auto", *choices.PLANET_ORDER), ("none", *choices.SEAL_KINDS)})
+    duplicates = []
+    for module in ("cli", "wizard", "construct", "packet", "forge_manifest", "forge_core",
+                   "crypto_payload", "wallpaper/pipeline", "wallpaper/profiles"):
+        for node in ast.walk(tree(SRC / f"{module}.py")):
+            if isinstance(node, (ast.List, ast.Tuple)) and all(isinstance(x, ast.Constant) for x in node.elts):
+                if tuple(x.value for x in node.elts) in catalogs:
+                    duplicates.append((module, node.lineno))
+    assert not duplicates
+
+
+def test_health_aliases_are_reported_together_once():
+    reports = []
+    for node in ast.walk(tree(SRC / "cli.py")):
+        if isinstance(node, ast.Dict):
+            keys = {k.value for k in node.keys if isinstance(k, ast.Constant)}
+            if {"hermes_ok", "agent_contract_ok"} <= keys:
+                reports.append(node.lineno)
+    assert len(reports) == 1, reports
+
+
 if __name__ == "__main__":
     # Print a live dependency list, including modules that have no local imports.
     for caller, deps in sorted(engine_dependencies().items()):

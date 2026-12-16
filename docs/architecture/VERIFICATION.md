@@ -94,3 +94,29 @@ Paired local benchmark using `python geometry_a_bench.py BASELINE CHECKOUT`. Eig
 | 512 × 320 composite with glow | 4 | 27.1569 | 26.1496 |
 
 **Observed after review.** The 19 groups completed in 132.07 s with 784 passes and ten optional skips. All ten real proofs and the availability guard passed in 195.46 s. The last Windows core group passed 309 cases in 64.40 s after the geometry guard split, bringing the total to 795 tested IDs. Ruff and mypy passed over the full tree and 67 engine files respectively. Version, validator, dry run, installed wheel, 18 evals, live construction and verification passed. Build took 17.76 s. Wallpaper SHA-256 was `f97ef54bd76c7f406209d1eb7d8ddb872178ab1fc594fdaa400e576ae5f9229e`.
+
+## 4 · Operator contracts
+
+**Baseline at `a600bf9`.** The 34-test selection passed in 10.54 s. The lazy parser and the shared vocabulary passed in 10.58 and 10.28 s respectively. The final combined implementation passed in 10.14 s. Five additional operator fixtures passed before the changes. With a simulated validator limit of 55 and a 56-character description, both original health commands reported a failed contract and a valid length. Both tests failed as intended. The actual 60-character contract is unchanged.
+
+```sh
+python -m pytest -q tests/test_cli_help.py tests/test_check.py tests/test_wizard.py tests/test_versioning.py::test_wizard_offers_only_spare_modes_the_engine_accepts tests/test_hermes_packaging.py::test_doctor_packaging_and_providers tests/test_hermes_packaging.py::test_check_reports_hermes_and_poi_ok tests/test_v05_remaining.py::test_negative_check_missing_schema --tb=short
+python -m pytest -q tests/test_operator_contracts.py --tb=short
+python -m pytest -q tests/test_operator_contracts.py::test_description_follows_the_validator_limit tests/test_paths.py::test_skill_root_contains_scripts --tb=short
+python -m pytest -q tests/test_architecture.py tests/test_operator_contracts.py tests/test_paths.py::test_skill_root_contains_scripts --tb=short
+python tests/test_architecture.py
+git grep -nE 'description_chars <= 60|choices=\("stealth"|choices=\("hebrew_gematria"|"choices": \["hebrew_gematria"' -- src
+```
+
+The scratch driver `python operators.py OUTPUT.json` compared help, invalid flags, interview scripts, defaults, stdout, stderr and return codes. The chosen version and the final integration both matched all 90 original captures, SHA-256 `d495675dc34240ba561d847579c16fbe4de6d0238adbd6c8a192090f3715416f`. The lazy parser differed on one case. A copy without kamea still printed help and returned machine-readable errors from check and doctor. Independent stdlib-only review compared 23 parser snapshots, two wizard scripts, 768 answer combinations and seven health scenarios without a mismatch. Imports loaded neither wallpaper nor optional packages.
+
+Reinstating the old CLI and wizard and hiding the entry script in the disposable checkout failed five of 21 checks. Restoring the migration passed all 21. The source search found no old matches. There are 17 migrated uses in the CLI including two health projections, 21 wizard uses, four construction decisions and five other engine uses. Counts throughout this record refer to consuming sites. Re-exported names and imports are excluded.
+
+**Observed after review.** All 19 groups passed in 114.13 s with 794 passes, 21 passing subtests and ten optional skips. The four offline proof groups ran the ten skipped cases and a repeated availability guard in 168.92 s (6 + 3 + 1 + 1 passes). All 804 distinct tests have passing results. The Windows-only baseline is still subject to the limitations in the [task pool](TASKS.md). Ruff, mypy over 68 modules, version, frontmatter, diff, Bash preview, check, doctor, 18 evals and clean wheel checks passed. The source and wheel build took 13.70 s. The CLI produced a 71,014-byte wallpaper with SHA-256 `163a3fb7db33ffd3f958a1e45fef5e13da3e511a8c160274c76b42e0891814cf`. Inspection and verification succeeded for the wallpaper, and the glyph and root verified.
+
+## Counting migrations
+
+- Batch 1 counts 35 constructions, two ordering paths, four fallback branches and two descriptor reads.
+- Batch 2 counts nine file hashes, two spec hashes, three version reads, two public inspections, two framing paths, one statistics header reader and one artifact domain label.
+- Batch 3 counts three cell projections, three square order reads, the opaque, stroke and glow paths, and the initial render.
+- Batch 4 counts 47 operator and validation sites as detailed above.

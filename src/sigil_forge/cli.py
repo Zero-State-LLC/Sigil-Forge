@@ -9,6 +9,7 @@ import zlib
 from pathlib import Path
 from typing import Any
 
+from sigil_forge import choices
 from sigil_forge.safe_io import MAX_JSON_BYTES, read_text
 
 
@@ -23,6 +24,33 @@ def cmd_help(_: argparse.Namespace) -> int:
         "PoI (on demand): references/proof-of-intent.md"
     )
     return 0
+
+
+def _agent_contract(root: Path) -> dict[str, Any]:
+    """Health fields shared by check and doctor, including the legacy Hermes alias."""
+    try:
+        from sigil_forge.validate_hermes_skill import MAX_DESCRIPTION, validate
+
+        report = validate(root / "SKILL.md")
+        errors = list(report.get("errors") or [])
+        length = int(report.get("description_chars") or 0)
+        valid = bool(report.get("ok"))
+        description_ok = bool(length) and length <= MAX_DESCRIPTION
+        if length > MAX_DESCRIPTION:
+            valid = False
+            message = f"description length {length} > {MAX_DESCRIPTION}"
+            if message not in errors:
+                errors.append(message)
+    except Exception as exc:
+        valid, description_ok, length = False, False, 0
+        errors = [str(exc)]
+    return {
+        "hermes_ok": valid,
+        "agent_contract_ok": valid,
+        "hermes_errors": errors,
+        "description_chars": length,
+        "description_ok": description_ok,
+    }
 
 
 def cmd_check(_: argparse.Namespace) -> int:
@@ -99,6 +127,7 @@ def cmd_check(_: argparse.Namespace) -> int:
         "src/sigil_forge/validate_hermes_skill.py",
         "src/sigil_forge/crypto_payload.py",
         "src/sigil_forge/channels.py",
+        "src/sigil_forge/choices.py",
         "src/sigil_forge/packet.py",
         "schemas/forge-packet.schema.json",
         "schemas/construction-result.schema.json",
@@ -138,6 +167,7 @@ def cmd_check(_: argparse.Namespace) -> int:
         "paths",
         "construct",
         "channels",
+        "choices",
         "verify",
         "forge_core",
         "normalize",
@@ -181,27 +211,7 @@ def cmd_check(_: argparse.Namespace) -> int:
             module_errors.append(f"{name}: {exc}")
     modules_ok = not module_errors
 
-    # Hermes SKILL.md frontmatter (packaging gate, incl. ≤60-char description)
-    hermes_ok = False
-    hermes_errors: list[str] = []
-    description_chars = 0
-    try:
-        from sigil_forge.validate_hermes_skill import MAX_DESCRIPTION, validate as validate_hermes
-
-        hermes_report = validate_hermes(root / "SKILL.md")
-        hermes_ok = bool(hermes_report.get("ok"))
-        hermes_errors = list(hermes_report.get("errors") or [])
-        description_chars = int(hermes_report.get("description_chars") or 0)
-        if description_chars > MAX_DESCRIPTION:
-            hermes_ok = False
-            msg = (
-                f"description length {description_chars} > {MAX_DESCRIPTION}"
-            )
-            if msg not in hermes_errors:
-                hermes_errors.append(msg)
-    except Exception as exc:  # noqa: BLE001
-        hermes_errors = [str(exc)]
-        hermes_ok = False
+    contract = _agent_contract(root)
 
     # Dry construct + verify into a temp directory (no persistent out/)
     construct_ok = False
@@ -261,7 +271,7 @@ def cmd_check(_: argparse.Namespace) -> int:
         not missing
         and schemas_ok
         and modules_ok
-        and hermes_ok
+        and contract["agent_contract_ok"]
         and construct_ok
         and verify_ok
         and poi_ok
@@ -276,11 +286,7 @@ def cmd_check(_: argparse.Namespace) -> int:
                 "schema_errors": schema_errors,
                 "modules_ok": modules_ok,
                 "module_errors": module_errors,
-                "hermes_ok": hermes_ok,  # legacy name of agent_contract_ok
-                "agent_contract_ok": hermes_ok,
-                "hermes_errors": hermes_errors,
-                "description_chars": description_chars,
-                "description_ok": bool(description_chars) and description_chars <= 60,
+                **contract,
                 "construct_ok": construct_ok,
                 "verify_ok": verify_ok,
                 "poi_ok": poi_ok,
@@ -917,26 +923,10 @@ def cmd_doctor(_: argparse.Namespace) -> int:
     except Exception as exc:  # noqa: BLE001
         module_errors.append(f"proofs.registry.list_providers: {exc}")
 
-    hermes_ok = False
-    hermes_errors: list[str] = []
-    description_chars = 0
-    try:
-        from sigil_forge.validate_hermes_skill import MAX_DESCRIPTION, validate as validate_hermes
-
-        hr = validate_hermes(root / "SKILL.md")
-        hermes_ok = bool(hr.get("ok"))
-        hermes_errors = list(hr.get("errors") or [])
-        description_chars = int(hr.get("description_chars") or 0)
-        if description_chars > MAX_DESCRIPTION:
-            hermes_ok = False
-            msg = f"description length {description_chars} > {MAX_DESCRIPTION}"
-            if msg not in hermes_errors:
-                hermes_errors.append(msg)
-    except Exception as exc:  # noqa: BLE001
-        hermes_errors = [str(exc)]
+    contract = _agent_contract(root)
 
     report: dict = {
-        "ok": not missing and not module_errors and hermes_ok,
+        "ok": not missing and not module_errors and contract["agent_contract_ok"],
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "skill_root": str(root),
@@ -949,11 +939,7 @@ def cmd_doctor(_: argparse.Namespace) -> int:
         "layout_raster": True,
         "missing": missing,
         "module_errors": module_errors,
-        "hermes_ok": hermes_ok,  # legacy name of agent_contract_ok
-        "agent_contract_ok": hermes_ok,
-        "hermes_errors": hermes_errors,
-        "description_chars": description_chars,
-        "description_ok": bool(description_chars) and description_chars <= 60,
+        **contract,
         "proof_providers": proof_providers,
         "packaging": "hermes-skill",
         "hermes_skill_dir_env": __import__("os").environ.get("HERMES_SKILL_DIR"),
@@ -979,7 +965,7 @@ def _wallpaper_kwargs(args: argparse.Namespace) -> dict:
     # (construct already owns --mode for creative|practice framing).
     wp_mode = getattr(args, "wp_mode", None) or getattr(args, "mode", None) or "focus"
     # When construct --mode is creative/practice, ignore it for wallpapers
-    if wp_mode in ("creative", "practice"):
+    if wp_mode in choices.FORGE_MODES:
         wp_mode = getattr(args, "wp_mode", None) or "focus"
     embed = getattr(args, "embed", None) or "auto"
     return {
@@ -1021,7 +1007,7 @@ def _run_wallpapers(run_dir: Path, args: argparse.Namespace) -> list[dict]:
         if s.strip()
     ]
     if not surfaces:
-        surfaces = ["phone_lock", "phone_home", "desktop"]
+        surfaces = list(choices.DEFAULT_SURFACES)
     return build_wallpapers_for_run(run_dir, surfaces=surfaces, **kwargs)
 
 
@@ -1075,7 +1061,7 @@ def cmd_wizard(args: argparse.Namespace) -> int:
 
     if getattr(args, "session_new", False):
         try:
-            doc = create_session(path=path if path in ("quick", "full") else "quick")
+            doc = create_session(path=path if path in choices.WIZARD_PATHS else "quick")
         except ValueError as exc:
             print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
             return 1
@@ -1376,47 +1362,31 @@ def _add_wallpaper_options(parser: argparse.ArgumentParser, *, require_run: bool
     parser.add_argument(
         "--surface",
         default=None,
-        help="Single surface: phone_lock|phone_home|tablet|desktop|desktop_ultrawide",
+        help="Single surface: " + "|".join(choices.SURFACES),
     )
     parser.add_argument(
         "--surfaces",
         default=None,
-        help="Comma-separated surfaces (default: phone_lock,phone_home,desktop)",
+        help=f"Comma-separated surfaces (default: {','.join(choices.DEFAULT_SURFACES)})",
     )
     # construct already owns --mode for creative|practice framing.
     # Wallpaper cmd: --mode; construct one-shot: --wp-mode → wp_mode.
-    if require_run:
-        parser.add_argument(
-            "--mode",
-            dest="wp_mode",
-            default="focus",
-            choices=("stealth", "ambient", "focus", "ritual", "immersive"),
-            help="Wallpaper presentation mode",
-        )
-    else:
-        parser.add_argument(
-            "--wp-mode",
-            dest="wp_mode",
-            default="focus",
-            choices=("stealth", "ambient", "focus", "ritual", "immersive"),
-            help="Wallpaper presentation mode (with --wallpaper)",
-        )
+    parser.add_argument(
+        "--mode" if require_run else "--wp-mode",
+        dest="wp_mode",
+        default="focus",
+        choices=choices.WALLPAPER_MODES,
+        help="Wallpaper presentation mode" + ("" if require_run else " (with --wallpaper)"),
+    )
     parser.add_argument(
         "--intensity",
         default="balanced",
-        choices=("subtle", "balanced", "strong"),
+        choices=choices.INTENSITIES,
     )
     parser.add_argument(
         "--placement",
         default=None,
-        choices=(
-            "center",
-            "upper_third",
-            "lower_third",
-            "left_field",
-            "right_field",
-            "custom",
-        ),
+        choices=choices.PLACEMENTS,
     )
     parser.add_argument("--theme", default="neutral", help="symbolic_theme")
     parser.add_argument(
@@ -1513,7 +1483,7 @@ def _main(argv: list[str] | None = None) -> int:
     pc.add_argument(
         "--mode",
         default="creative",
-        choices=("creative", "practice"),
+        choices=choices.FORGE_MODES,
         help="Framing mode (default: creative)",
     )
     pc.add_argument(
@@ -1562,7 +1532,7 @@ def _main(argv: list[str] | None = None) -> int:
     pc.add_argument(
         "--kamea-encoding",
         default=None,
-        choices=("hebrew_gematria", "latin_extended", "latin_mod9_v1"),
+        choices=tuple(choices.KAMEA_ENCODINGS),
         help="Kamea name-path encoding (default: hebrew_gematria)",
     )
     pc.add_argument(
@@ -1578,13 +1548,13 @@ def _main(argv: list[str] | None = None) -> int:
     pc.add_argument(
         "--planetary-seal-kind",
         default="traditional_seal",
-        choices=("traditional_seal", "intelligence_character", "spirit_character"),
+        choices=choices.SEAL_KINDS,
         help="Planetary character class (default: traditional_seal)",
     )
     pc.add_argument(
         "--planetary-geometry",
         default="auto",
-        choices=("auto", "plate", "name_on_kamea", "reconstruction"),
+        choices=choices.GEOMETRY_MODES,
         help=(
             "Planetary geometry source: auto (plate→name→reconstruct), "
             "plate strokes, name_on_kamea, or reconstruction"
@@ -1598,13 +1568,13 @@ def _main(argv: list[str] | None = None) -> int:
     pc.add_argument(
         "--kdf",
         default=None,
-        choices=("auto", "argon2id", "pbkdf2-sha256"),
+        choices=choices.KDF_CHOICES,
         help="Sealing KDF (default: pbkdf2 unless --argon2; auto prefers Argon2id)",
     )
     pc.add_argument(
         "--proof",
         default="none",
-        choices=("none", "commitment", "zk-knowledge", "zk-forge"),
+        choices=choices.PROOF_MODES,
         help=(
             "Proof-of-intent mode (commitment needs passphrase; "
             "zk-forge uses optional risc0 adapter, skips if unavailable)"
@@ -1799,7 +1769,7 @@ def _main(argv: list[str] | None = None) -> int:
     pwz.add_argument(
         "--path",
         default="full",
-        choices=("quick", "full"),
+        choices=choices.WIZARD_PATHS,
         help="Interview path: quick (intent+wallpaper) or full (default full for script)",
     )
     pwz.add_argument(

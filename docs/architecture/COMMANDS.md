@@ -51,6 +51,10 @@ Append `tests/test_carrier_contracts.py` to the Windows core group. All other ar
 
 In addition to the batch 2 selection, append `tests/test_geometry_contracts.py` to the Windows core group. The final core run repeats that group after splitting the two geometry assertions.
 
+## Batch 4 addition
+
+Add `tests/test_operator_contracts.py` to the Windows core group alongside the existing carrier and geometry files. The Linux paths group continues to run all of `tests/test_paths.py`.
+
 ## Proof tests
 
 The local proof guests also have the pinned tools on PATH, Debian glibc and the first 16 MiB of the compressed BN254 reference string. Each command starts with the environment variable shown.

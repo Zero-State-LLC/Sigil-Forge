@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from sigil_forge.artifact_root import build_sigil_root
+from sigil_forge.choices import CAPSULE_PROOFS, FORGE_MODES, PROOF_MODES
 from sigil_forge.channels import ChannelStatus, channel_status, merge_channels
 from sigil_forge.commitment import commit_intent, public_commitment
 from sigil_forge.crypto_payload import seal_intent
@@ -181,11 +182,11 @@ def run(
 
     Returns the forge-packet dict. Raises ValueError on harmful/empty intent.
     """
-    if mode not in ("creative", "practice"):
+    if mode not in FORGE_MODES:
         raise ValueError(f"mode must be 'creative' or 'practice', got {mode!r}")
 
     proof_mode = (proof or "none").strip().lower()
-    if proof_mode not in ("none", "commitment", "zk-knowledge", "zk-forge"):
+    if proof_mode not in PROOF_MODES:
         raise ValueError(f"unsupported proof mode: {proof!r}")
     # zk-forge: optional risc0/zkVM adapter; skips when toolchain/guest absent
 
@@ -195,7 +196,7 @@ def run(
             "seal_packet=True requires passphrase "
             f"(--passphrase or ${PASSPHRASE_ENV})"
         )
-    if proof_mode in ("commitment", "zk-knowledge") and not passphrase:
+    if proof_mode in CAPSULE_PROOFS and not passphrase:
         # Both modes seal a capsule. zk-knowledge used to forge anyway and
         # record the failure only inside the packet, with exit code 0.
         raise ValueError(
@@ -734,7 +735,7 @@ def run(
             "status": "skipped",
             "detail": "proof mode none",
         }
-        if proof_mode in ("commitment", "zk-knowledge") and passphrase and capsule:
+        if proof_mode in CAPSULE_PROOFS and passphrase and capsule:
             proofs_dir = staging / "proofs"
             proofs_dir.mkdir(parents=True, exist_ok=True)
             public_inputs = {

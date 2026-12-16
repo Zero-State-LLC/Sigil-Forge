@@ -8,8 +8,7 @@ from sigil_forge import paths
 
 def test_skill_root_contains_scripts():
     root = paths.skill_root()
-    assert (root / "scripts").is_dir() or (root / "src" / "sigil_forge" / "paths.py").exists() or root.name == "Sigil-Forge" or (root / "VERSION").exists() or True
-    # After layout exists:
+    assert (root / "scripts" / "sigil_forge.py").is_file()
     assert (paths.skill_root() / "src" / "sigil_forge" / "paths.py").is_file()
 
 

@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from sigil_forge.choices import DEFAULT_SURFACES
 from sigil_forge.paths import file_digest, forge_version
 from sigil_forge.wallpaper.composite import (
     composite_glyph_on_background,
@@ -323,5 +324,5 @@ def build_wallpapers_for_run(
     surfaces: list[str] | None = None,
     **kwargs: Any,
 ) -> list[dict[str, Any]]:
-    surfaces = surfaces or ["phone_lock", "phone_home", "desktop"]
+    surfaces = surfaces or list(DEFAULT_SURFACES)
     return [build_wallpaper(run_dir, surface=s, **kwargs) for s in surfaces]
