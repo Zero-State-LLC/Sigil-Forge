@@ -20,10 +20,10 @@ PROOF_BINDING_V1 = b"SIGIL-FORGE/ZK-PROOF/V1"
 
 # Human-readable domain strings (for JSON public fields)
 DOMAIN_STR = {
-    "intent_commitment": "SIGIL-FORGE/INTENT-COMMITMENT/V1",
-    "artifact_root": "SIGIL-FORGE/ARTIFACT-ROOT/V1",
-    "merkle_leaf": "SIGIL-FORGE/MERKLE-LEAF/V1",
-    "merkle_node": "SIGIL-FORGE/MERKLE-NODE/V1",
+    "intent_commitment": INTENT_COMMITMENT_V1.decode("ascii"),
+    "artifact_root": ARTIFACT_ROOT_V1.decode("ascii"),
+    "merkle_leaf": MERKLE_LEAF_V1.decode("ascii"),
+    "merkle_node": MERKLE_NODE_V1.decode("ascii"),
 }
 
 

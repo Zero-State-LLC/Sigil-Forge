@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from sigil_forge.paths import file_digest, forge_version
 from sigil_forge.wallpaper.composite import (
     composite_glyph_on_background,
     write_wallpaper_png,
@@ -13,8 +14,12 @@ from sigil_forge.wallpaper.composite import (
 from sigil_forge.wallpaper.embed import embed_binding
 from sigil_forge.wallpaper.prompt import build_background_prompt
 from sigil_forge.wallpaper.providers import enrich_prompt_package, resolve_background
-from sigil_forge.wallpaper.seed import file_sha256
-from sigil_forge.wallpaper.spec import SCHEMA_VERSION, build_wallpaper_spec, load_forge_run
+from sigil_forge.wallpaper.spec import (
+    SCHEMA_VERSION,
+    build_wallpaper_spec,
+    load_forge_run,
+    wallpaper_spec_digest,
+)
 from sigil_forge.wallpaper.verify_wallpaper import verify_wallpaper
 
 
@@ -180,13 +185,8 @@ def build_wallpaper(
     out_file = wp_dir / out_name
     out_sha = write_wallpaper_png(out_file, w, h, composed)
 
-    # Spec digest for embedding
-    import hashlib
-
-    spec_for_hash = {k: v for k, v in spec.items() if k != "artifacts"}
-    spec_digest = hashlib.sha256(
-        json.dumps(spec_for_hash, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    # The embedded digest predates the privacy status recorded in the receipt.
+    spec_digest = wallpaper_spec_digest(spec)
 
     packet = forge["packet"]
     embed_mode = (spec["privacy"].get("embedded_payload") or embedded_payload or "auto")
@@ -210,15 +210,10 @@ def build_wallpaper(
         else:
             from sigil_forge.wallpaper.vault import build_vault_document, seal_vault
 
-            version = "0.0.0"
             try:
-                from sigil_forge.paths import skill_root
-
-                vpath = skill_root() / "VERSION"
-                if vpath.is_file():
-                    version = vpath.read_text(encoding="utf-8").strip() or version
+                version = forge_version()
             except Exception:
-                pass
+                version = "0.0.0"
             vault_doc = build_vault_document(
                 packet=packet,
                 intent=intent,
@@ -250,7 +245,7 @@ def build_wallpaper(
         {
             "role": "background_prompt",
             "path": str(prompt_path),
-            "sha256": file_sha256(str(prompt_path)),
+            "sha256": file_digest(str(prompt_path)),
         },
     ]
     spec["artifacts"] = artifacts

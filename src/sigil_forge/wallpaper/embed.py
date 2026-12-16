@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from sigil_forge.paths import file_digest
 from sigil_forge.stego_png import DIGEST_LEN, pack_payload
 from sigil_forge.stego_png import embed_lsb_rgb, read_rgb_png
 from sigil_forge.wallpaper.seed import wallpaper_payload
@@ -36,14 +37,10 @@ def embed_binding(
     mode = (mode or "intent_digest").strip().lower()
 
     try:
-        data = png_path.read_bytes()
-        w, h, rgb = read_rgb_png(data)
-    except Exception:
-        return None
-
-    try:
         if mode == "vault":
-            if not sealed_blob:
+            # The vault already performs a bounded read. Preserve the file-object
+            # contract without decoding the entire image twice.
+            if not sealed_blob or not callable(getattr(png_path, "read_bytes", None)):
                 return None
             from sigil_forge.wallpaper.vault import embed_vault_png
 
@@ -54,6 +51,7 @@ def embed_binding(
                 sealed_blob=sealed_blob,
             )
 
+        w, h, rgb = read_rgb_png(png_path.read_bytes())
         if mode == "sf11" and sigil_root:
             from sigil_forge.stego_envelope import pack_sf11
 
@@ -79,8 +77,6 @@ def embed_binding(
 
         out = embed_lsb_rgb(w, h, rgb, payload)
         png_path.write_bytes(out)
-        from sigil_forge.wallpaper.seed import file_sha256
-
-        return file_sha256(str(png_path))
+        return file_digest(str(png_path))
     except Exception:
         return None

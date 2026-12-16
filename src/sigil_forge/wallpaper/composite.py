@@ -9,8 +9,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from sigil_forge.paths import file_digest
 from sigil_forge.stego_png import write_rgb_png
-from sigil_forge.wallpaper.seed import file_sha256
 
 # --- minimal pure RGB PNG helpers for wallpaper canvas ---
 
@@ -246,4 +246,4 @@ def write_wallpaper_png(path: Path, width: int, height: int, rgb: bytes) -> str:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(write_rgb_png(width, height, rgb))
-    return file_sha256(str(path))
+    return file_digest(str(path))

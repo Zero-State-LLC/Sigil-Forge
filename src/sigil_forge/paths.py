@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from pathlib import Path
+import hashlib
 import os
 import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
 
 
 _ROOT_ENV = ("SIGIL_FORGE_HOME", "SIGIL_FORGE_ROOT", "SIGIL_FORGE_DIR", "SIGIL_FORGE_SKILL_DIR")
@@ -67,6 +68,23 @@ def skill_root() -> Path:
         return Path(hermes).expanduser().resolve()
     here = Path(__file__).resolve()
     return _find_install_root(here.parent) or here.parents[2]
+
+
+def forge_version() -> str:
+    """Version recorded in artifacts when a data tree is present."""
+    marker = skill_root() / "VERSION"
+    if marker.is_file():
+        return marker.read_text(encoding="utf-8").strip() or "0.0.0"
+    return "0.0.0"
+
+
+def file_digest(path: Path | str) -> str:
+    """Stream an existing local file without loading it all into memory."""
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def default_state_root() -> Path:

@@ -28,6 +28,8 @@ from sigil_forge.packet import SCHEMA_VERSION as SCHEMA_VERSION
 from sigil_forge.packet import build_packet, validate_packet, write_packet_files
 from sigil_forge.paths import (
     default_out_dir,
+    file_digest,
+    forge_version,
     ensure_private_dir,
     make_run_id,
     run_dir as make_run_dir,
@@ -38,7 +40,6 @@ from sigil_forge.safety import check_intent
 from sigil_forge.stego_png import embed_lsb, pack_payload
 from sigil_forge.stego_svg import embed as stego_svg_embed
 from sigil_forge.svg_export import layout_to_svg
-from sigil_forge.wallpaper.seed import file_sha256
 
 # Env passphrase avoids argv exposure (process list / shell history).
 PASSPHRASE_ENV = "SIGIL_FORGE_PASSPHRASE"
@@ -637,12 +638,9 @@ def run(
         include_normalized = not seal_packet
 
         # --- Proof of Intent: glyph digest, forge-manifest, Merkle root, capsule ---
-        version = "0.0.0"
-        vpath = skill_root() / "VERSION"
-        if vpath.is_file():
-            version = vpath.read_text(encoding="utf-8").strip() or version
+        version = forge_version()
 
-        glyph_digest = file_sha256(str(staging / "glyph.svg"))
+        glyph_digest = file_digest(str(staging / "glyph.svg"))
         pub_commit = public_commitment(commitment_rec)
         # Private detail first; the public manifest names it by digest only.
         method_manifest = build_method_manifest(
@@ -904,10 +902,6 @@ def run(
         if write_receipt:
             from sigil_forge.receipt import build_run_receipt, write_receipt_file
 
-            version = "0.0.0"
-            vpath = skill_root() / "VERSION"
-            if vpath.is_file():
-                version = vpath.read_text(encoding="utf-8").strip() or version
             # verify_ok filled after promote when caller re-verifies; leave None
             receipt = build_run_receipt(packet, skill_version=version, verify_ok=None)
             write_receipt_file(receipt, staging / "run-receipt.json")

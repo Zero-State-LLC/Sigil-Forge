@@ -1,9 +1,9 @@
 """Ownership checks for patterns that can pass output-only tests twice."""
 
 import ast
+from graphlib import TopologicalSorter
+from importlib.util import resolve_name
 from pathlib import Path
-
-from sigil_forge.channels import channel_status, merge_channels
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "sigil_forge"
@@ -14,6 +14,8 @@ def tree(path):
 
 
 def test_channel_order_and_duplicate_resolution():
+    from sigil_forge.channels import channel_status, merge_channels
+
     def report(name, detail=""):
         return channel_status(name, "applied", detail)
 
@@ -55,3 +57,85 @@ def test_only_the_root_conftest_allocates_session_state():
                 if isinstance(n.slice, ast.Constant) and n.slice.value == "SIGIL_FORGE_STATE_DIR":
                     owners.append(path)
     assert owners == [ROOT / "conftest.py"]
+
+
+def engine_dependencies():
+    """Direct engine imports, including lazy imports and package re-exports."""
+    modules = {}
+    for path in SRC.rglob("*.py"):
+        name = ".".join(path.relative_to(SRC.parent).with_suffix("").parts)
+        modules[name.removesuffix(".__init__")] = path
+
+    graph = {name: set() for name in modules}
+    for name, path in modules.items():
+        package = name if path.stem == "__init__" else name.rpartition(".")[0]
+        for node in ast.walk(tree(path)):
+            if isinstance(node, ast.Import):
+                graph[name].update(a.name for a in node.names if a.name in modules)
+            elif isinstance(node, ast.ImportFrom):
+                source = resolve_name("." * node.level + (node.module or ""), package)
+                for alias in node.names:
+                    child = f"{source}.{alias.name}"
+                    if child in modules:
+                        graph[name].add(child)
+                    elif source in modules:
+                        graph[name].add(source)
+    return graph
+
+
+def test_engine_imports_are_acyclic_and_core_does_not_load_wallpaper():
+    graph = engine_dependencies()
+    # prepare() raises CycleError with the actual path through the cycle.
+    TopologicalSorter(graph).prepare()
+    wallpaper = {name for name in graph if name == "sigil_forge.wallpaper" or name.startswith("sigil_forge.wallpaper.")}
+    for module in graph.keys() - wallpaper - {"sigil_forge.cli", "sigil_forge.wizard"}:
+        assert not graph[module] & wallpaper, module
+
+
+def test_domain_prefixes_are_declared_only_as_bytes():
+    from sigil_forge import crypto_domains
+
+    tags = set(crypto_domains.DOMAIN_STR.values())
+    duplicates = []
+    for path in SRC.rglob("*.py"):
+        for n in ast.walk(tree(path)):
+            if isinstance(n, ast.Constant) and n.value in tags:
+                duplicates.append((path.name, n.lineno))
+    assert not duplicates
+
+
+def test_file_hash_and_spec_hash_have_single_owners():
+    from sigil_forge import paths
+    from sigil_forge.proofs import manifest
+    from sigil_forge.wallpaper import pipeline, spec, verify_wallpaper
+
+    assert manifest.file_digest is paths.file_digest
+    assert pipeline.wallpaper_spec_digest is spec.wallpaper_spec_digest
+    assert verify_wallpaper.wallpaper_spec_digest is spec.wallpaper_spec_digest
+
+
+def test_vault_reexports_the_codec_without_owning_it():
+    from sigil_forge import stego_envelope
+    from sigil_forge.wallpaper import vault
+
+    for name in ("pack_sf12", "unpack_sf12", "probe_png_public"):
+        assert getattr(vault, name) is getattr(stego_envelope, name)
+
+
+def test_core_imports_in_a_fresh_interpreter():
+    import subprocess
+    import sys
+
+    code = """
+import sys
+sys.path.insert(0, 'src')
+import sigil_forge.construct, sigil_forge.inspect_artifact, sigil_forge.png_stats, sigil_forge.verify
+assert 'sigil_forge.wallpaper' not in sys.modules
+"""
+    subprocess.run([sys.executable, "-I", "-S", "-c", code], cwd=ROOT, check=True)
+
+
+if __name__ == "__main__":
+    # Print a live dependency list, including modules that have no local imports.
+    for caller, deps in sorted(engine_dependencies().items()):
+        print(caller, "->", ", ".join(sorted(deps)) or "(leaf)")

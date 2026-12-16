@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 from typing import Any
 
+from sigil_forge.paths import file_digest as file_digest
 from sigil_forge.proofs.base import ProofResult
 
 
@@ -51,11 +51,3 @@ def load_proof_manifest(run_dir: Path | str) -> dict[str, Any] | None:
     from sigil_forge.safe_io import MAX_JSON_BYTES, read_text
 
     return json.loads(read_text(p, MAX_JSON_BYTES))
-
-
-def file_digest(path: Path | str) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()

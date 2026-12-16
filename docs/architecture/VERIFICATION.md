@@ -52,3 +52,21 @@ git grep -n -E '(^|[^a-zA-Z0-9_])(_ch|_status|_merge_channels|_use_library)\(' -
 - The 35 report creation calls, two ordering paths, four procedural render branches and two bounded reads now use their respective owners. The root-state guard rejects a second allocation.
 
 **Observed after review.** 764 unique tests passed. The 19 groups took 108.17 s with 754 passes, 21 passing subtests and 10 optional skips. Four real-tool groups took 155.75 s and returned 6 + 3 + 1 + 1 passes, including the repeated installation guard. Every skipped case ran with real proofs. The full type check passed 67 modules. Ruff, diff, version, frontmatter, Bash syntax and dry run passed. The sdist and wheel built in 13.24 s. The installed wheel passed offline checks. All 18 evals passed. The generated 71,035-byte wallpaper verified, inspected and matched the run, including verification of the glyph and root. Its SHA-256 was `d61e141132170a92eaa7117482533a21d84969a94b638a32cc87f744ae29ca3b`.
+
+## 2 · Carriers and digests
+
+**Observed baseline at `75b9bcf`.** The first command below passed 49 tests in 16.74 s. The same selection passed with both alternatives in detached worktrees (14.40 and 12.55 s). The first architecture check failed on the original lazy import cycle, repeated domain strings and missing shared hash owner.
+
+```sh
+python -m pytest -q tests/test_carrier_contracts.py tests/test_sf11_inspect.py tests/test_wallpaper_vault.py tests/test_png_stats.py tests/test_proof_of_intent.py tests/test_crypto_digest.py tests/test_standalone.py --tb=short
+python -m pytest -q tests/test_architecture.py --tb=short
+python -m pytest -q tests/test_carrier_contracts.py::test_public_binding_accepts_the_original_file_adapter --tb=short
+python -m pytest -q tests/test_architecture.py tests/test_carrier_contracts.py --tb=short
+python tests/test_architecture.py
+git grep -nE '(_forge_version|_hex32|_header)\(|_HEADERS\b|from sigil_forge.wallpaper.vault import (probe_png_public|unpack_sf12|SF12_MAGIC)' -- src
+```
+
+- The in-place envelope option matched 3,822 original result lines. The second comparison covered 4,074 cases for both options. Two scratch launches omitted a required mode argument and stopped at `IndexError`. The independent candidate run used `python carrier_b_diff.py check` with the recorded baseline. The reviewer independently compared another 2,625 cases and confirmed fresh imports did not load the wallpaper package.
+- Review found a file adapter that previously supplied a string path without implementing the filesystem protocol. The new adapter test returned `None` until the string conversion was restored. Reintroducing the lazy cycle, a duplicate domain label, a second streaming loop, a shadow public probe and the adapter regression gave ten failures in 19 checks. Restoring the implementation passed all 19. No obsolete core import or helper reference remains. The live graph has 67 nodes, 169 edges and no cycle.
+- The first grouped run took 155.38 s. Five guest launches exhausted host commit capacity before running tests. After reducing guest memory, the next run took 136.52 s and completed those groups. A guest timer failed to initialize for the 15-test proof stand-in group, which had passed in the first run. Identical collection and argument manifests were checked across the two runs. Together all 19 groups passed, with 769 passes, 21 subtests and ten optional skips. The pinned proof checks then covered all ten and the toolchain guard in 183.85 s. All 779 distinct tests passed. These were overlapping local runs, not a hosted matrix run.
+- The common checks passed including mypy over 67 files, all 18 evals and the standalone wheel probe. Build time was 23.34 s. The verified 71,029-byte wallpaper had SHA-256 `5b1c2d84cf87159adc0cd0cc308ae68f9c8373324b8dbd20e544f99f0b19c31d`. Individual roots depend on per-run randomness.

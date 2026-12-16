@@ -43,6 +43,10 @@ python3 -m pytest -q --tb=short -rs --color=no tests_audit/test_install.py::Inst
 python3 -m pytest -q --tb=short -rs --color=no tests_audit/test_install_followup.py tests_audit/test_license_metadata.py tests_audit/test_output_help.py tests_audit/test_state.py tests_audit/test_transaction.py
 ```
 
+## Batch 2 addition
+
+Append `tests/test_carrier_contracts.py` to the Windows core group. All other argument lists remain unchanged.
+
 ## Proof tests
 
 The local proof guests also have the pinned tools on PATH, Debian glibc and the first 16 MiB of the compressed BN254 reference string. Each command starts with the environment variable shown.

@@ -34,7 +34,7 @@ from sigil_forge.ontology import assert_not_entity_seal_request
 from sigil_forge.paths import (
     default_out_dir,
     ensure_private_dir,
-    skill_root,
+    forge_version,
     write_private_bytes,
     write_private_text,
 )
@@ -156,13 +156,6 @@ def build_sheet_svg(board_id: str, board_root: str, frames: list[dict[str, Any]]
     return "\n".join(lines) + "\n"
 
 
-def _forge_version() -> str:
-    vpath = skill_root() / "VERSION"
-    if vpath.is_file():
-        return vpath.read_text(encoding="utf-8").strip() or "0.0.0"
-    return "0.0.0"
-
-
 def build_storyboard(
     intents: list[str],
     *,
@@ -235,7 +228,7 @@ def build_storyboard(
             "board_id": board_id,
             "board_root": board_root,
             "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "forge_version": _forge_version(),
+            "forge_version": forge_version(),
             "frames": frames,
             "sheet": {
                 "path": sheet_path.name,

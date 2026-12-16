@@ -16,7 +16,7 @@ from sigil_forge.commitment import (
     public_commitment,
     verify_commitment,
 )
-from sigil_forge.crypto_payload import open_intent, seal_intent
+from sigil_forge.crypto_payload import intent_digest, open_intent, seal_intent
 
 
 def build_capsule(
@@ -63,9 +63,7 @@ def build_capsule(
         "crypto_version": 2,
         "commitment": public_commitment(commitment_record),
         "compatibility": {
-            "intent_digest": __import__(
-                "sigil_forge.crypto_payload", fromlist=["intent_digest"]
-            ).intent_digest(normalized),
+            "intent_digest": intent_digest(normalized),
         },
         "sealed_witness": {
             "algorithm": sealed.get("alg", "aes-256-gcm"),

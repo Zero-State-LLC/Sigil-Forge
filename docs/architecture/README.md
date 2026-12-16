@@ -27,3 +27,20 @@ The August design describes the first packet-focused release. The current produc
 ## Change history and evidence
 
 PR #14 hardened installation and reads. The packaging intent retained both script shims. PR #36 separated Noir execution and verification. PR #43 added ordered board commitments. PR #47 split public and private manifests. PR #52 pinned wallpaper output while accelerating synthesis. See [verification](VERIFICATION.md) and the [task pool](TASKS.md).
+
+## Dependency graph
+
+Run `python tests/test_architecture.py` to print every engine module with its outgoing edges and leaves. The graph includes direct imports inside functions, relative imports and explicit package re-exports. The CLI's dynamic health probes, third-party libraries and implicit package initialization are outside the static edge count. The suite also imports the four core entry points in a clean, stdlib-only process to catch accidental eager loading.
+
+```text
+scripts / console / __main__ -> cli
+cli -> wizard -> construct -> forge_core -> fuse -> craft methods
+cli -> storyboard -> construct
+construct -> channels / packet / receipt / proofs / manifests / artifact_root
+cli + wizard -> wallpaper.pipeline -> spec / providers / composite / embed / verify_wallpaper
+wallpaper.embed -> wallpaper.vault -> stego_envelope -> stego_png
+verify + inspect_artifact + png_stats -> stego_envelope
+file consumers -> paths (local digests) or safe_io (bounded untrusted reads)
+```
+
+The original 66 modules had 165 direct edges, with a two-way import between the wire dispatcher and wallpaper vault. The first batch added a neutral report owner. The second removed the cycle. The core no longer imports wallpaper.
