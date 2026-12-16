@@ -47,6 +47,10 @@ python3 -m pytest -q --tb=short -rs --color=no tests_audit/test_install_followup
 
 Append `tests/test_carrier_contracts.py` to the Windows core group. All other argument lists remain unchanged.
 
+## Batch 3 addition
+
+In addition to the batch 2 selection, append `tests/test_geometry_contracts.py` to the Windows core group. The final core run repeats that group after splitting the two geometry assertions.
+
 ## Proof tests
 
 The local proof guests also have the pinned tools on PATH, Debian glibc and the first 16 MiB of the compressed BN254 reference string. Each command starts with the environment variable shown.

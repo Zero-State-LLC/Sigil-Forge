@@ -20,6 +20,7 @@ from sigil_forge.forge_manifest import (
     write_manifest,
     write_private_manifest,
 )
+from sigil_forge.fuse import Layout
 from sigil_forge.phonetic import build_phonetic_artifact
 from sigil_forge.intent_capsule import build_capsule, ciphertext_digest
 from sigil_forge.normalize import normalize_intent
@@ -37,7 +38,7 @@ from sigil_forge.paths import (
     write_private_text,
 )
 from sigil_forge.safety import check_intent
-from sigil_forge.stego_png import embed_lsb, pack_payload
+from sigil_forge.stego_png import embed_lsb, embed_lsb_rgb, pack_payload
 from sigil_forge.stego_svg import embed as stego_svg_embed
 from sigil_forge.svg_export import layout_to_svg
 
@@ -82,79 +83,70 @@ def _assert_svg_privacy(svg: str, *, normalized: str, spare: str) -> None:
 
 
 def _try_png_lsb(
-    svg: str,
-    digest_hex: str,
-    out_png: Path,
-    *,
-    monogram_points: list[tuple[float, float]] | None = None,
-    kamea_points: list[tuple[float, float]] | None = None,
+    svg: str, digest_hex: str, out_png: Path, layout: Layout,
 ) -> tuple[str | None, ChannelStatus]:
-    """Rasterize + LSB embed when possible; else skip with reason.
+    """Prefer all visible layers, retaining primary geometry and SVG fallbacks."""
+    payload = pack_payload(bytes.fromhex(digest_hex))
+    strokes = layout.planetary_seal_strokes or (
+        [layout.planetary_seal_path] if layout.planetary_seal_path else None
+    )
 
-    Prefer stdlib layout raster (filter-0 RGB, always LSB-compatible). Fall
-    back to optional SVG backends, re-encoding when needed.
+    def pixels(*, full: bool) -> tuple[int, int, bytes]:
+        from sigil_forge.layout_raster import DEFAULT_SIZE, layout_to_rgb
 
-    Public PNG payload is digest-only (``pack_payload(digest)``). Full seal
-    blob stays in the local forge packet.
-    """
-    png_bytes: bytes | None = None
-    source = "none"
+        rgb = layout_to_rgb(
+            layout.monogram_points,
+            layout.kamea_points,
+            bind_polylines=layout.bind_polylines if full else None,
+            rose_points=layout.rose_points if full else None,
+            planetary_seal_strokes=strokes if full else None,
+        )
+        return DEFAULT_SIZE, DEFAULT_SIZE, rgb
 
-    # 1. Stdlib layout geometry → filter-0 RGB PNG (Hermes offline default)
-    if monogram_points is not None or kamea_points is not None:
+    if layout.bind_polylines or layout.rose_points or strokes:
         try:
-            from sigil_forge.layout_raster import layout_to_png_bytes
-
-            png_bytes = layout_to_png_bytes(
-                monogram_points or [],
-                kamea_points or [],
+            data = embed_lsb_rgb(*pixels(full=True), payload)
+        except Exception:
+            # An unavailable optional layer must leave primary geometry usable.
+            pass
+        else:
+            out_png.write_bytes(data)
+            return str(out_png), channel_status(
+                "png_lsb", "applied", "LSB digest-only via layout_raster+bind+rose+seal"
             )
-            source = "layout_raster"
-        except Exception:  # noqa: BLE001
-            png_bytes = None
 
-    # 2. Optional SVG raster backends
-    if not png_bytes:
+    try:
+        primary = pixels(full=False)
+    except Exception:
         try:
             from sigil_forge.raster_svg import svg_to_png_bytes
 
-            png_bytes = svg_to_png_bytes(svg)
-            source = "svg_backend" if png_bytes else "none"
-        except Exception as exc:  # noqa: BLE001
+            backend = svg_to_png_bytes(svg)
+        except Exception as exc:
             return None, channel_status("png_lsb", "skipped", f"raster_error: {exc}")
-
-    if not png_bytes:
-        return None, channel_status("png_lsb", "skipped", "no_raster_backend")
-
-    # If backend PNG is not filter-0 RGB, re-encode via layout when available
-    digest_raw = bytes.fromhex(digest_hex)
-    payload = pack_payload(digest_raw)
-    try:
-        stego_png = embed_lsb(png_bytes, payload)
-    except Exception:
-        # Retry with pure layout raster if external PNG was incompatible
-        if source != "layout_raster" and (
-            monogram_points is not None or kamea_points is not None
-        ):
+        if not backend:
+            return None, channel_status("png_lsb", "skipped", "no_raster_backend")
+        try:
+            data = embed_lsb(backend, payload)
+            source = "svg_backend"
+        except Exception:
+            # An SVG backend can return a PNG outside our supported RGB subset.
             try:
-                from sigil_forge.layout_raster import layout_to_png_bytes
-
-                png_bytes = layout_to_png_bytes(
-                    monogram_points or [],
-                    kamea_points or [],
-                )
-                stego_png = embed_lsb(png_bytes, payload)
+                data = embed_lsb_rgb(*pixels(full=False), payload)
                 source = "layout_raster_retry"
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 return None, channel_status("png_lsb", "skipped", f"embed_failed: {exc}")
-        else:
+
+    else:
+        try:
+            data = embed_lsb_rgb(*primary, payload)
+            source = "layout_raster"
+        except Exception:
             return None, channel_status("png_lsb", "skipped", "embed_failed: incompatible_png")
 
-    out_png.write_bytes(stego_png)
+    out_png.write_bytes(data)
     return str(out_png), channel_status(
-        "png_lsb",
-        "applied",
-        f"LSB digest-only {len(payload)} bytes via {source}",
+        "png_lsb", "applied", f"LSB digest-only {len(payload)} bytes via {source}"
     )
 
 
@@ -428,44 +420,9 @@ def run(
         svg_path = staging / "glyph.svg"
         svg_path.write_text(stego_svg, encoding="utf-8")
 
-        # Prefer layout raster including bind/rose geometry
         png_path_str, png_channel = _try_png_lsb(
-            stego_svg,
-            digest,
-            staging / "glyph.png",
-            monogram_points=list(layout.monogram_points),
-            kamea_points=list(layout.kamea_points),
+            stego_svg, digest, staging / "glyph.png", layout
         )
-        # Re-apply with full layout if simple mono/kamea path was used
-        if png_path_str and (
-            layout.bind_polylines
-            or layout.rose_points
-            or layout.planetary_seal_strokes
-            or layout.planetary_seal_path
-        ):
-            try:
-                from sigil_forge.layout_raster import layout_to_png_bytes
-                from sigil_forge.stego_png import embed_lsb, pack_payload as _pack
-
-                seal_strokes = layout.planetary_seal_strokes or (
-                    [layout.planetary_seal_path] if layout.planetary_seal_path else None
-                )
-                full_png = layout_to_png_bytes(
-                    layout.monogram_points,
-                    layout.kamea_points,
-                    bind_polylines=layout.bind_polylines,
-                    rose_points=layout.rose_points,
-                    planetary_seal_strokes=seal_strokes,
-                )
-                stego_full = embed_lsb(full_png, _pack(bytes.fromhex(digest)))
-                (staging / "glyph.png").write_bytes(stego_full)
-                png_channel = channel_status(
-                    "png_lsb",
-                    "applied",
-                    "LSB digest-only via layout_raster+bind+rose+seal",
-                )
-            except Exception:  # noqa: BLE001
-                pass
 
         # Optional geometry-locked AI polish prompt (no image API)
         gen_seed_channel = channel_status("gen_seed", "skipped", "no_ai_polish")
@@ -721,7 +678,7 @@ def run(
                 )
             png_path = staging / "glyph.png"
             if png_path.is_file():
-                from sigil_forge.stego_png import embed_lsb_rgb, read_rgb_png
+                from sigil_forge.stego_png import read_rgb_png
 
                 raw_png = png_path.read_bytes()
                 w, h, rgb = read_rgb_png(raw_png)

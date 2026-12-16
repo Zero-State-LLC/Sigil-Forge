@@ -6,7 +6,7 @@
 | Closed | Exact carrier reads, storyboard write and rollback, installer target join | ADR 002. New regression tests exercise both byte readers and the root parent path. |
 | Closed | Envelope dependency cycle | ADR 003. Engine imports are acyclic. Both payload length probes now use the wire owner. |
 | Closed | Data identity | ADR 003. One file streaming loop, one spec digest, one artifact version lookup and byte-derived domain labels. |
-| High | Geometry | Three cell searches and two raster walkers repeat rules. Keep missing-cell policies, clipping, opacity and tick order local. |
+| Closed | Geometry | ADR 004. Shared lookup, traversal and one initial render. Missing-cell policies, clipping and glow stay local. |
 | High | Operator choices and diagnostics | Compare wizard and argparse lists to the actual profiles. Check and doctor repeat frontmatter reporting. Different commands intentionally expose different subsets. |
 | Review | Inert test clause | `tests/test_paths.py` includes an always-true disjunction before a live assertion. Track it locally for the owner. No issue or other external message was authorized. |
 

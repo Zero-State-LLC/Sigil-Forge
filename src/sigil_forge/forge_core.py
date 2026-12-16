@@ -14,7 +14,7 @@ from typing import Any
 
 from sigil_forge.crypto_payload import intent_digest
 from sigil_forge.fuse import Layout, build_layout
-from sigil_forge.kamea import DEFAULT_KAMEA_ENCODING, KAMEA_SQUARES
+from sigil_forge.kamea import DEFAULT_KAMEA_ENCODING, square_order
 from sigil_forge.spare import reduce_letters
 
 
@@ -92,7 +92,7 @@ def compute_forge(normalized: str, config: ForgeConfig | None = None) -> ForgeCo
     )
     spare = layout.spare_letters or reduce_letters(normalized)
     square_name = layout.square_name
-    order = len(KAMEA_SQUARES[square_name])
+    order = square_order(square_name)
 
     if (not layout.monogram_points and not layout.kamea_points) or (
         not spare and not layout.kamea_points

@@ -135,6 +135,44 @@ assert 'sigil_forge.wallpaper' not in sys.modules
     subprocess.run([sys.executable, "-I", "-S", "-c", code], cwd=ROOT, check=True)
 
 
+def test_only_kamea_projects_cell_centers():
+    owners = []
+    for name in ("kamea.py", "planetary_seals.py", "plate_strokes.py"):
+        for node in ast.walk(tree(SRC / name)):
+            if not isinstance(node, (ast.Tuple, ast.List)) or len(node.elts) != 2:
+                continue
+            offsets = [
+                x for x in ast.walk(node)
+                if isinstance(x, ast.BinOp) and isinstance(x.op, ast.Add)
+                and isinstance(x.right, ast.Constant) and x.right.value == 0.5
+            ]
+            if len(offsets) == 2:
+                owners.append(name)
+    assert owners == ["kamea.py"]
+
+
+def test_only_layout_raster_walks_lines():
+    # The removed walkers both compared the same doubled error to both deltas.
+    owners = []
+    for name in ("layout_raster.py", "wallpaper/composite.py"):
+        for loop in ast.walk(tree(SRC / name)):
+            if not isinstance(loop, ast.While):
+                continue
+            for statement in loop.body:
+                match statement:
+                    case ast.Assign(targets=[ast.Name(id=error)], value=ast.BinOp(
+                        left=ast.Constant(value=2), op=ast.Mult()
+                    )):
+                        ops = {
+                            type(test.ops[0]) for test in ast.walk(loop)
+                            if isinstance(test, ast.Compare) and isinstance(test.left, ast.Name)
+                            and test.left.id == error
+                        }
+                        if {ast.GtE, ast.LtE} <= ops:
+                            owners.append(name)
+    assert owners == ["layout_raster.py"]
+
+
 if __name__ == "__main__":
     # Print a live dependency list, including modules that have no local imports.
     for caller, deps in sorted(engine_dependencies().items()):

@@ -9,9 +9,9 @@ from typing import Any
 from sigil_forge.bind_runes import build_bind_polylines
 from sigil_forge.kamea import (
     DEFAULT_KAMEA_ENCODING,
-    KAMEA_SQUARES,
     build_kamea_path,
     select_square,
+    square_order,
 )
 from sigil_forge.rose_cross import build_rose_cross_path
 from sigil_forge.spare import run_spare
@@ -68,7 +68,7 @@ def _scale_unit_path(
 ) -> list[tuple[float, float]]:
     if not raw:
         return []
-    order = len(KAMEA_SQUARES[square_name])
+    order = square_order(square_name)
     if order <= 0:
         return []
     out: list[tuple[float, float]] = []

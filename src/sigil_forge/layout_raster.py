@@ -7,7 +7,7 @@ not by parsing SVG — keeps the procedural master as the source of truth.
 
 from __future__ import annotations
 
-from typing import Iterable, Sequence
+from typing import Iterable, Iterator, Sequence
 
 from sigil_forge.stego_png import write_rgb_png
 
@@ -33,16 +33,8 @@ def _set_pixel(buf: bytearray, size: int, x: int, y: int, rgb: tuple[int, int, i
     buf[i + 2] = rgb[2]
 
 
-def _bresenham(
-    buf: bytearray,
-    size: int,
-    x0: int,
-    y0: int,
-    x1: int,
-    y1: int,
-    rgb: tuple[int, int, int],
-) -> None:
-    """Draw a 1-pixel-wide line (Bresenham)."""
+def line_pixels(x0: int, y0: int, x1: int, y1: int) -> Iterator[tuple[int, int]]:
+    """Walk a Bresenham line in drawing order, including both endpoints."""
     dx = abs(x1 - x0)
     dy = -abs(y1 - y0)
     sx = 1 if x0 < x1 else -1
@@ -50,7 +42,7 @@ def _bresenham(
     err = dx + dy
     x, y = x0, y0
     while True:
-        _set_pixel(buf, size, x, y, rgb)
+        yield x, y
         if x == x1 and y == y1:
             break
         e2 = 2 * err
@@ -77,7 +69,8 @@ def _polyline(
     for i in range(len(points) - 1):
         x0, y0 = _plot(points[i][0], points[i][1], size, canvas)
         x1, y1 = _plot(points[i + 1][0], points[i + 1][1], size, canvas)
-        _bresenham(buf, size, x0, y0, x1, y1, rgb)
+        for x, y in line_pixels(x0, y0, x1, y1):
+            _set_pixel(buf, size, x, y, rgb)
 
 
 def layout_to_rgb(
@@ -94,12 +87,7 @@ def layout_to_rgb(
     """Return raw RGB bytes (size*size*3) for a layout."""
     if size < 8:
         raise ValueError("size must be >= 8")
-    buf = bytearray(size * size * 3)
-    # fill bg
-    for i in range(0, len(buf), 3):
-        buf[i] = bg[0]
-        buf[i + 1] = bg[1]
-        buf[i + 2] = bg[2]
+    buf = bytearray((bg[0], bg[1], bg[2])) * (size * size)
     mono = list(monogram_points)
     kamea = list(kamea_points)
     _polyline(buf, size, mono, fg)

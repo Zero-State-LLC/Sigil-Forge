@@ -16,7 +16,13 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from sigil_forge.kamea import KAMEA_SQUARES, PLANET_ORDER, build_kamea_path, select_square
+from sigil_forge.kamea import (
+    KAMEA_SQUARES,
+    PLANET_ORDER,
+    build_kamea_path,
+    cell_centers,
+    select_square,
+)
 from sigil_forge.planetary_corpus import entity_name_for_path, load_corpus, role_entry
 from sigil_forge.plate_strokes import flatten_primary, resolve_plate_entry
 
@@ -41,22 +47,14 @@ class PlanetarySealArtifact:
         return asdict(self)
 
 
-def _find_cell(square: list[list[int]], number: int) -> tuple[int, int] | None:
-    for r, row in enumerate(square):
-        for c, val in enumerate(row):
-            if val == number:
-                return r, c
-    return None
-
-
 def _path_for_values(square: list[list[int]], values: list[int]) -> list[list[float]]:
+    centers = cell_centers(square)
     path: list[list[float]] = []
     for v in values:
-        cell = _find_cell(square, v)
-        if cell is None:
+        center = centers.get(v)
+        if center is None:
             raise ValueError(f"kamea missing value {v}")
-        r, c = cell
-        path.append([float(c + 0.5), float(r + 0.5)])
+        path.append(list(center))
     return path
 
 

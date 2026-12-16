@@ -70,3 +70,27 @@ git grep -nE '(_forge_version|_hex32|_header)\(|_HEADERS\b|from sigil_forge.wall
 - Review found a file adapter that previously supplied a string path without implementing the filesystem protocol. The new adapter test returned `None` until the string conversion was restored. Reintroducing the lazy cycle, a duplicate domain label, a second streaming loop, a shadow public probe and the adapter regression gave ten failures in 19 checks. Restoring the implementation passed all 19. No obsolete core import or helper reference remains. The live graph has 67 nodes, 169 edges and no cycle.
 - The first grouped run took 155.38 s. Five guest launches exhausted host commit capacity before running tests. After reducing guest memory, the next run took 136.52 s and completed those groups. A guest timer failed to initialize for the 15-test proof stand-in group, which had passed in the first run. Identical collection and argument manifests were checked across the two runs. Together all 19 groups passed, with 769 passes, 21 subtests and ten optional skips. The pinned proof checks then covered all ten and the toolchain guard in 183.85 s. All 779 distinct tests passed. These were overlapping local runs, not a hosted matrix run.
 - The common checks passed including mypy over 67 files, all 18 evals and the standalone wheel probe. Build time was 23.34 s. The verified 71,029-byte wallpaper had SHA-256 `5b1c2d84cf87159adc0cd0cc308ae68f9c8373324b8dbd20e544f99f0b19c31d`. Individual roots depend on per-run randomness.
+
+## 3 · Geometry and rasterization
+
+**Baseline at `5c8e352`.** The 56-test selection passed before (6.37 s), with the cell scan and pixel iterator (6.32 s) and with the local index and drawing function (6.23 s). Ten new geometric baselines also passed on the original. The new one-pass test first recorded two render calls. Both the PNG intermediate and direct RGB options passed the 27-test construct selection. Independent comparison covered 216 primary, auxiliary and SVG fallback cases, including non-finite coordinates. No PNG byte or channel differences were found.
+
+```sh
+python -m pytest -q tests/test_kamea.py tests/test_method_corpus.py tests/test_plate_strokes.py tests/test_planetary_corpus.py tests/test_fuse_svg.py tests/test_wallpaper.py tests/test_wallpaper_speed.py tests/test_v05_remaining.py::test_kamea_goldens_match_engine --tb=short
+python -m pytest -q tests/test_geometry_contracts.py tests/test_construct_verify.py tests/test_v02_features.py tests/test_v03_channels_ledger.py --tb=short
+python -m pytest -q tests/test_architecture.py tests/test_geometry_contracts.py --tb=short
+git grep -n -E '\b(_bresenham|_find_cell|_hash_color|_CHANNEL_BITS)\b' -- src
+```
+
+The final combination and both candidates each matched the 5,967 baseline lines (SHA-256 `8874c20ccca3a3f0d54be9280a9cb2b03976ca6909df2d53711989d70945ee0b`). The scratch driver `python geometry_a_check.py CHECKOUT` covered every square, encoding, seal role and geometry mode, damaged matrices, 4,096 directed lines and 1,440 composites. The persistent tests cover the directed grid, clipping, opacity, glow, caller-specific missing cells, mutable output isolation and raster failure paths. Review narrowed the line-walker check to the doubled-error calculation. Reintroducing the old projection, walker and double render failed three cases. The restored run passed all 25 and the grep found no obsolete references.
+
+Paired local benchmark using `python geometry_a_bench.py BASELINE CHECKOUT`. Eight rounds alternated implementation order and asserted output equality. These timings describe this machine under concurrent load. Index creation adds work to very short paths. The one-letter Luna probe took 12.99 µs versus 4.50 µs for the scan. A 96-letter path took 58.72 µs versus 271.41 µs.
+
+| Work per call | Calls per round | Baseline median ms | Final median ms |
+|---|---:|---:|---:|
+| All seven successive paths | 50 | 0.9196 | 0.0918 |
+| Luna layout, 256 square, RGB | 12 | 12.9549 | 3.2138 |
+| Same layout, PNG | 3 | 39.3435 | 28.2033 |
+| 512 × 320 composite with glow | 4 | 27.1569 | 26.1496 |
+
+**Observed after review.** The 19 groups completed in 132.07 s with 784 passes and ten optional skips. All ten real proofs and the availability guard passed in 195.46 s. The last Windows core group passed 309 cases in 64.40 s after the geometry guard split, bringing the total to 795 tested IDs. Ruff and mypy passed over the full tree and 67 engine files respectively. Version, validator, dry run, installed wheel, 18 evals, live construction and verification passed. Build took 17.76 s. Wallpaper SHA-256 was `f97ef54bd76c7f406209d1eb7d8ddb872178ab1fc594fdaa400e576ae5f9229e`.

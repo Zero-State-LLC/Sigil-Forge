@@ -32,13 +32,6 @@ MB_PATH_EPSILON = 1 << 1
 MB_PATH_ORDER = 1 << 2
 MB_METRIC_QUANTIZE = 1 << 3
 
-_CHANNEL_BITS = {
-    "svg_metadata": MB_SVG_METADATA,
-    "path_epsilon": MB_PATH_EPSILON,
-    "path_order": MB_PATH_ORDER,
-    "metric_quantize": MB_METRIC_QUANTIZE,
-}
-
 # Float token in path d / polyline points (sign, int/frac)
 _FLOAT_RE = re.compile(r"[-+]?(?:\d+\.\d+|\d+\.|\.\d+|\d+)(?:[eE][-+]?\d+)?")
 
