@@ -9,9 +9,9 @@
 | Closed | Geometry | ADR 004. Shared lookup, traversal and one initial render. Missing-cell policies, clipping and glow stay local. |
 | Closed | Operator choices and diagnostics | ADR 005. Help, wizard, validation order, descriptions and both diagnostic aliases are covered. |
 | Closed | Inert path assertion | The always-true disjunction is gone. Hiding the actual script now fails the check, even when the source package is present. |
-| Blocked on native Windows | Release round trip and rebuilt storyboard fixture | The version rewrite of an LF checkout changes bytes on Windows. The original rebuilt-sheet fixture also assumes POSIX text handling. Both Windows checks stopped after the second failure. Both Linux checks passed. Preserve the existing assertions. No release writer was changed. |
+| Closed | Release round trip and rebuilt storyboard fixture | The version editor preserves original bytes outside the release values. The rebuilt test sheet verifies across platforms without legacy newline conversion. See the [Windows follow-up](VERIFICATION.md#windows-follow-up). |
 
-The two portability defects are recorded locally for the owner. No external issue was authorized. A complete native Windows test matrix would also need POSIX-specific process and permission expectations addressed.
+Native Windows symlink tests require permission to create links. Linux continues to cover POSIX modes and FIFOs.
 
 ## Owner decisions outside this refactor
 

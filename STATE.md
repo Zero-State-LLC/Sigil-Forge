@@ -13,10 +13,14 @@ Systematically reduce architectural entropy across the entire codebase, standard
 3. Consolidated square projections and integer line traversal. Full geometry now takes one initial render. All 795 unique tests have passing coverage including the proof toolchain.
 4. Shared ordered choices across the CLI, wizard and validators. Unified diagnostic aliases and strengthened the entry-script assertion. All 804 collected tests have passing results across Windows and local Linux, including all ten real proof cases. The 68-module import graph is acyclic. Type, lint, build, installation preview, offline evals and generated artifact verification passed.
 
+## Windows follow-up
+
+[PR #60](https://github.com/Zero-State-LLC/Sigil-Forge/pull/60) merged at `1a38002` with all four commits. This follow-up preserves existing line endings during release edits and writes the rebuilt test sheet as canonical UTF-8 bytes. The Windows job now includes both complete test modules. See [verification](docs/architecture/VERIFICATION.md#windows-follow-up) for the cross-platform checks.
+
 ## Next
 
-No further behavior-preserving work is scheduled in this pass. See the [map](docs/architecture/README.md), [decisions](docs/architecture/DECISIONS.md), [verification commands](docs/architecture/COMMANDS.md) and [task pool](docs/architecture/TASKS.md). The local branch is `governance/canonical-owners`, based on `f135b17`. Temporary candidate worktrees were removed. No push, release or external issue.
+Use the [map](docs/architecture/README.md), [decisions](docs/architecture/DECISIONS.md), [verification commands](docs/architecture/COMMANDS.md) and [task pool](docs/architecture/TASKS.md) when extending the engine.
 
 ## Open questions
 
-The owner retains decisions about distribution of skill data, public digest migrations, signing, release policy and optional proof requirements. Native Windows portability is incomplete. The release round trip and rebuilt-board fixture stopped after repeated Windows failures, and passed on Linux. No hosted CI run was requested.
+The owner retains decisions about distribution of skill data, public digest migrations, signing, release policy and optional proof requirements. The Windows job covers file I/O, versioning and boards. The full native Windows suite still has platform-specific process and permission requirements.

@@ -14,6 +14,8 @@ Windows text-mode descriptor reads shortened the PNG signature from eight bytes 
 
 Native text output retains its existing encoding and line endings. The storyboard writes the precise bytes it hashed and restores the precise bytes it saved. An initial global newline change would have changed unrelated Windows files. Review rejected it. The legacy Windows reader recognizes uniformly CRLF-terminated sheets on Windows. Mixed spellings and additional material still fail canonical comparison.
 
+The release editor reads raw UTF-8 so a version change preserves each line ending, including mixed endings and the absence of a final newline. Its frontmatter pattern matches CR and LF boundaries without consuming them. The rebuilt test sheet uses the same UTF-8 bytes as the board writer. Keep the historical Windows reader and the strict expected-root check unchanged.
+
 A checkout located at `/repo` exposed the installer's extra separator at the root parent. Strip redundant join separators before applying the existing target checks. Keep source, system directory and outside-home refusals distinct. No activation or release was requested.
 
 ## 003 · Wire formats below the product layer

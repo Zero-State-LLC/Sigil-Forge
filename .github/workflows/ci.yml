@@ -84,8 +84,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m pip install -r requirements-dev.txt
-      - name: Check native PNG reads and exact storyboard writes
+      - name: Check native file I/O, version round trips and storyboards
         run: >
           python -m pytest -q tests/test_artifact_io.py tests/test_png_stats.py
-          tests/test_storyboard.py::test_board_writes_a_sheet_and_a_root
-          tests/test_storyboard.py::test_failed_rebuild_keeps_the_earlier_board
+          tests/test_versioning.py tests/test_storyboard.py

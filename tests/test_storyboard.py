@@ -707,8 +707,37 @@ def _rebuilt_without_last_frame(board, tmp_path) -> Path:
         sb.board_id_for([f["intent_digest"] for f in frames]), sb.board_root_for(frames), frames, glyphs
     )
     path = tmp_path / "rebuilt.svg"
-    path.write_text(text, encoding="utf-8")
+    path.write_bytes(text.encode("utf-8"))
     return path
+
+
+def test_rebuilt_sheet_verifies_without_legacy_newline_conversion(board, tmp_path, monkeypatch):
+    _, built = board
+    path = _rebuilt_without_last_frame(board, tmp_path)
+    # A reader on a different platform must see the same canonical sheet.
+    monkeypatch.setattr(os, "linesep", "\n")
+    expected = sb.board_root_for(built["frames"][:2])
+    result = verify_storyboard(path, expected_root=expected)
+    assert result["ok"] and result["anchored"], result["detail"]
+    assert b"\r" not in path.read_bytes()
+
+
+def test_successful_rebuild_replaces_a_legacy_sheet_byte_for_byte(tmp_path):
+    first = build_storyboard([A, B], out_root=tmp_path)
+    sheet = Path(first["sheet_path"])
+    sheet.write_bytes(sheet.read_bytes().replace(b"\n", b"\r\n"))
+
+    rebuilt = build_storyboard([A, B], out_root=tmp_path)
+    assert Path(rebuilt["sheet_path"]) == sheet
+    assert rebuilt["index_path"] == first["index_path"]
+    frames = rebuilt["frames"]
+    glyphs = [(tmp_path / f["run_dir"] / "glyph.svg").read_bytes() for f in frames]
+    canonical = sb.build_sheet_svg(rebuilt["board_id"], rebuilt["board_root"], frames, glyphs).encode("utf-8")
+    assert sheet.read_bytes() == canonical
+    assert rebuilt["sheet"]["sha256"] == hashlib.sha256(canonical).hexdigest()
+    for path in (sheet, rebuilt["index_path"]):
+        result = verify_storyboard(path, expected_root=rebuilt["board_root"])
+        assert result["ok"] and result["anchored"], result["detail"]
 
 
 def test_expected_root_is_what_ties_a_board_to_its_author(board, tmp_path):

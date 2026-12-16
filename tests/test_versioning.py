@@ -59,14 +59,19 @@ def test_roadmap_has_a_row_for_this_version():
     assert re.search(rf"(?m)^\| v{re.escape(VERSION)} \|", spine)
 
 
-def test_set_version_writes_every_place_and_check_catches_drift(tmp_path, monkeypatch):
+@pytest.fixture
+def release_tree(tmp_path, monkeypatch):
     mod = _module()
     for rel in ["VERSION", *{rel for rel, _p, _c in mod.PLACES}]:
         dest = tmp_path / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes((ROOT / rel).read_bytes())
     monkeypatch.setattr(mod, "ROOT", tmp_path)
+    return mod
 
+
+def test_set_version_writes_every_place_and_check_catches_drift(tmp_path, release_tree):
+    mod = release_tree
     mod.write("9.8.7")
     assert mod.current() == "9.8.7" and mod.check() == []
     for _rel, _pattern, versions in mod.found():
@@ -80,6 +85,40 @@ def test_set_version_writes_every_place_and_check_catches_drift(tmp_path, monkey
     assert len(mod.check()) == len(mod.PLACES)
     with pytest.raises(SystemExit):
         mod.write("not-a-version")
+
+
+@pytest.mark.parametrize(
+    "ending", [b"\n", b"\r\n", b"\r", b""], ids=["lf", "crlf", "cr", "no-final-newline"]
+)
+def test_version_edits_preserve_source_bytes(tmp_path, release_tree, ending):
+    mod = release_tree
+    original = {}
+    # Include a file with mixed endings and an unrelated occurrence of the release number.
+    trailer = b"\r\nPrevious release " + VERSION.encode() + b"\n"
+    for rel in ["VERSION", *{name for name, _, _ in mod.PLACES}]:
+        path = tmp_path / rel
+        data = path.read_bytes().replace(b"\r\n", b"\n")
+        data = data.replace(b"\n", ending) if ending else data.rstrip(b"\n")
+        if rel == "docs/index.html":
+            data += trailer
+        path.write_bytes(data)
+        original[rel] = data
+
+    mod.write("10.20.30")
+    assert mod.check() == []
+    assert (tmp_path / "VERSION").read_bytes() == b"10.20.30" + ending
+    assert (tmp_path / "docs/index.html").read_bytes().endswith(trailer)
+    mod.write(VERSION)
+    for rel, data in original.items():
+        assert (tmp_path / rel).read_bytes() == data, rel
+
+
+def test_set_version_can_repair_a_corrupt_marker(tmp_path, release_tree):
+    marker = tmp_path / "VERSION"
+    marker.write_bytes(b"\xff\r\n")
+    release_tree.write("10.20.30")
+    assert marker.read_bytes() == b"10.20.30\r\n"
+    assert release_tree.check() == []
 
 
 def test_grok_bot_skill_installs_this_release_tag():
